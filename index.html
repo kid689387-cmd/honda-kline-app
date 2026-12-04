@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050b16">
+<title>WATshop K-Line</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <img src="icons/logo.png" alt="WATshop" class="logo">
+  <div class="title">
+    <b>K-Line Tool</b>
+    <small id="status">ยังไม่เชื่อมต่อ</small>
+  </div>
+  <button id="btnConnect" class="btn primary">เชื่อมต่อ</button>
+</header>
+
+<main>
+  <!-- หน้าปัด -->
+  <section id="tab-dash" class="tab active">
+    <div class="rpm-wrap">
+      <svg viewBox="0 0 200 120" class="rpm">
+        <path d="M20 110 A80 80 0 0 1 180 110" class="arc-bg"/>
+        <path d="M20 110 A80 80 0 0 1 180 110" class="arc-red" pathLength="100"/>
+        <path id="rpmArc" d="M20 110 A80 80 0 0 1 180 110" class="arc-val" pathLength="100"/>
+      </svg>
+      <div class="rpm-num"><span id="vRpm">0</span><small>RPM</small></div>
+    </div>
+    <div class="grid">
+      <div class="tile"><small>ลิ้นเร่ง TPS</small><b id="vTps">-</b><i>%</i></div>
+      <div class="tile"><small>ความเร็ว</small><b id="vSpeed">-</b><i>km/h</i></div>
+      <div class="tile"><small>อุณหภูมิเครื่อง</small><b id="vEct">-</b><i>°C</i></div>
+      <div class="tile"><small>อุณหภูมิอากาศ</small><b id="vIat">-</b><i>°C</i></div>
+      <div class="tile"><small>MAP</small><b id="vMap">-</b><i>kPa</i></div>
+      <div class="tile"><small>แบตเตอรี่</small><b id="vBatt">-</b><i>V</i></div>
+    </div>
+    <div class="row">
+      <button id="btnLive" class="btn">เริ่มอ่านค่าสด</button>
+      <span class="muted" id="rate"></span>
+    </div>
+    <details class="card">
+      <summary>ข้อมูลดิบตาราง (แรงดันเซนเซอร์)</summary>
+      <div class="volts" id="volts"></div>
+      <code id="liveRaw" class="raw">-</code>
+    </details>
+  </section>
+
+  <!-- รหัสเสีย -->
+  <section id="tab-dtc" class="tab">
+    <div class="row">
+      <button id="btnDtc" class="btn primary">อ่านรหัสเสีย</button>
+      <label class="switch"><input type="checkbox" id="dtcPast"> ย้อนหลัง</label>
+    </div>
+    <div id="dtcList" class="list"><p class="muted">เปิดสวิตช์กุญแจ แล้วกด อ่านรหัสเสีย</p></div>
+    <button id="btnClear" class="btn danger wide">ลบรหัสเสีย</button>
+  </section>
+
+  <!-- บันทึก -->
+  <section id="tab-log" class="tab">
+    <div class="card">
+      <p>บันทึกค่าสดทุกครั้งที่อ่าน แล้วส่งออกเป็นไฟล์ CSV (เปิดใน Excel/Google Sheets ได้)</p>
+      <div class="row">
+        <button id="btnRec" class="btn primary">เริ่มบันทึก</button>
+        <button id="btnCsv" class="btn">ดาวน์โหลด CSV</button>
+        <button id="btnRecClear" class="btn">ล้าง</button>
+      </div>
+      <p class="muted" id="recInfo">0 แถว</p>
+    </div>
+    <canvas id="chart" width="600" height="260"></canvas>
+  </section>
+
+  <!-- ข้อมูล ECU / คอนโซล -->
+  <section id="tab-tools" class="tab">
+    <div class="card">
+      <div class="row"><button id="btnId" class="btn">อ่าน ECM ID</button><code id="ecmId">-</code></div>
+      <div class="row">
+        <label>ตารางค่าสด <select id="liveTable">
+          <option value="17">0x11 (มาตรฐาน)</option><option value="16">0x10</option>
+          <option value="23">0x17</option><option value="19">0x13</option>
+        </select></label>
+        <label>รอบอ่าน <select id="pollMs">
+          <option>50</option><option selected>100</option><option>200</option><option>500</option>
+        </select> ms</label>
+      </div>
+      <div class="row"><button id="btnScan" class="btn">สแกนตาราง 0x00–0xFF</button><button id="btnScanSave" class="btn">บันทึกผลสแกน</button></div>
+    </div>
+    <div class="card">
+      <b>คอนโซล</b>
+      <p class="muted">พิมพ์ไบต์ hex เช่น <code>72 00 71 11</code> (ช่องที่ 2 และ checksum ใส่ให้อัตโนมัติ)</p>
+      <div class="row"><input id="rawIn" placeholder="72 00 71 11" autocapitalize="characters"><button id="btnRaw" class="btn">ส่ง</button></div>
+      <pre id="console" class="console"></pre>
+    </div>
+    <div class="card">
+      <label class="switch"><input type="checkbox" id="simMode"> โหมดจำลอง (ทดสอบไม่ต้องต่อสาย)</label>
+      <p class="muted">เขียน/แฟลชกล่อง ECU ยังปิดไว้ จนกว่าจะยืนยันโปรโตคอลกับกล่องจริง</p>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom">
+  <button data-tab="dash" class="active">หน้าปัด</button>
+  <button data-tab="dtc">รหัสเสีย</button>
+  <button data-tab="log">บันทึก</button>
+  <button data-tab="tools">เครื่องมือ</button>
+</nav>
+
+<div id="toast" class="toast"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
