@@ -15,11 +15,11 @@ body { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
 
 .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px;
   padding: 10px 14px; background: var(--card); border-bottom: 1px solid var(--line); }
-.logo { height: 34px; }
+.logo { height: 44px; }
 .title { flex: 1; display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
 .title b { font-size: 18px; font-weight: 800; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title .ac { color: var(--ac); }
-.title small { color: var(--dim); font-size: 14px; }
+.title small { color: var(--text); font-size: 17px; font-weight: 800; }
 .pill { border: 0; background: var(--soft); color: var(--dim); font: 700 13px inherit; padding: 9px 14px; border-radius: 99px; font-family: inherit; white-space: nowrap; }
 .pill.ok { background: #e6f6ec; color: var(--ok); }
 .pill.sim { background: #fff4e0; color: var(--warn); }
@@ -27,7 +27,7 @@ body { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
 
 main { padding: 16px 14px; max-width: 720px; margin: 0 auto; }
 .page { display: none; } .page.on { display: block; }
-.page.full.on { position: fixed; inset: 58px 0 calc(66px + env(safe-area-inset-bottom)) 0; padding: 0; }
+.page.full.on { position: fixed; inset: 65px 0 calc(66px + env(safe-area-inset-bottom)) 0; padding: 0; }
 #tuneFrame { width: 100%; height: 100%; border: 0; display: block; background: #05080e; }
 
 .card { background: var(--card); border-radius: var(--r); padding: 18px; margin-bottom: 14px;

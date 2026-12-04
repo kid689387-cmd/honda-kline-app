@@ -1,6 +1,6 @@
 {
-  "name": "WATshop K-Line",
-  "short_name": "WATshop",
+  "name": "ECU TOOL",
+  "short_name": "ECU TOOL",
   "description": "อ่านค่าสด อ่าน/ลบรหัสเสีย Honda K-Line ผ่านสาย FTDI (WebUSB)",
   "id": "./",
   "start_url": "./",

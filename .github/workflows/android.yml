@@ -49,10 +49,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk out/WATshop-KLine.apk
+          cp android/app/build/outputs/apk/release/app-release.apk out/ECU-TOOL.apk
           gh release delete apk --yes --cleanup-tag || true
-          gh release create apk out/WATshop-KLine.apk --title "WATshop K-Line app #${{ github.run_number }}" \
-            --notes "แอป Android: ดาวน์โหลด WATshop-KLine.apk ในมือถือแล้วติดตั้ง (อนุญาตติดตั้งจาก Chrome) · ต่อสาย FTDI K-Line ผ่าน OTG"
+          gh release create apk out/ECU-TOOL.apk --title "ECU TOOL app #${{ github.run_number }}" \
+            --notes "แอป Android: ดาวน์โหลด ECU-TOOL.apk ในมือถือแล้วติดตั้ง (อนุญาตติดตั้งจาก Chrome) · ต่อสาย FTDI K-Line ผ่าน OTG"
 
       - name: Publish build log on failure
         if: failure()
