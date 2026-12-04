@@ -1,4 +1,4 @@
-import { FtdiPort } from './ftdi.js';
+import { FtdiPort, AndroidFtdiPort } from './ftdi.js';
 import { HondaKLine, SimPort, hex, dtcDescribe } from './kline.js';
 import { addFile, listFiles, getFile, deleteFile, kb, hist, histList, histClear, download } from './lib.js';
 
@@ -101,8 +101,9 @@ async function connect() {
   try {
     if (S.sim) port = new SimPort();
     else {
-      if (!FtdiPort.supported()) { toast('เบราว์เซอร์นี้ไม่รองรับ WebUSB ใช้ Chrome บน Android', true); return; }
-      port = new FtdiPort();
+      const Port = AndroidFtdiPort.supported() ? AndroidFtdiPort : FtdiPort;
+      if (!Port.supported()) { toast('เบราว์เซอร์นี้ไม่รองรับ WebUSB ใช้ Chrome บน Android หรือแอป APK', true); return; }
+      port = new Port();
       port.onDisconnect = () => { toast('สายหลุด', true); cleanup('สายหลุด'); };
       setConn('busy', 'เลือกสาย FTDI จากรายการ');
       await port.requestAndOpen();
@@ -463,4 +464,11 @@ setConn('idle');
 romUi();
 const startPage = location.hash.slice(1);
 if (startPage && $('p-' + startPage)) go(startPage);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!window.Android && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ปุ่มย้อนกลับของมือถือ (ในแอป APK)
+window.appBack = () => {
+  if ($('more').classList.contains('on')) { $('more').classList.remove('on'); return true; }
+  if (page !== 'home') { go('home'); return true; }
+  return false;
+};

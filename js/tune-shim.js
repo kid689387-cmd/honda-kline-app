@@ -3,6 +3,7 @@
 // - หน้านี้เปิดอยู่ใน iframe ของหน้าหลัก (parent.KAPP)
 var $ = function (i) { return document.getElementById(i); };
 var A = null;
+try { A = window.parent && window.parent.Android ? window.parent.Android : null; } catch (e) {}
 var tab = 'tune';
 var last = null;
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -13,7 +14,7 @@ function heat(t) { t = Math.max(0, Math.min(1, t)); var h = (1 - t) * 210; retur
 function near(ax, v) { var b = 0, bd = 1e18; for (var i = 0; i < ax.length; i++) { var d = Math.abs(ax[i] - v); if (d < bd) { bd = d; b = i; } } return b; }
 function hist(m) { var h = ls('hist') || []; h.unshift({ t: Date.now(), m: m }); ls('hist', h.slice(0, 200)); }
 function stamp() { var d = new Date(), z = function (n) { return ('0' + n).slice(-2); }; return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()); }
-function save(blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+function save(blob, name) { if (A && A.saveFile) { var r = new FileReader(); r.onload = function () { A.saveFile(name, blob.type || 'application/octet-stream', String(r.result).split(',')[1] || ''); }; r.readAsDataURL(blob); return; } var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
 function post(u) { return fetch(u, { method: 'POST' }).then(function (r) { return r.text(); }).catch(function () { return 'ส่งคำสั่งไม่สำเร็จ'; }); }
 function listFiles(d) { return fetch('/api/files?d=' + d).then(function (r) { return r.json(); }); }
 function P() { try { return window.parent && window.parent !== window ? window.parent.KAPP : null; } catch (e) { return null; } }

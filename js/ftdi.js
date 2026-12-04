@@ -150,3 +150,46 @@ export class FtdiPort {
     this.device = null;
   }
 }
+
+// ---------- ในแอป APK: ใช้ไดรเวอร์ FTDI ของแอป (Android WebView ไม่มี WebUSB) ----------
+const b64e = (arr) => btoa(String.fromCharCode(...arr));
+const b64d = (s) => { const t = atob(s); const o = new Array(t.length); for (let i = 0; i < t.length; i++) o[i] = t.charCodeAt(i); return o; };
+
+export class AndroidFtdiPort {
+  constructor() { this.U = window.AndroidUsb; this.rxBuf = []; this.onDisconnect = null; this.timer = null; }
+  static supported() { return typeof window !== 'undefined' && !!window.AndroidUsb; }
+
+  async requestAndOpen() {
+    let st = this.U.open();
+    const t0 = Date.now();
+    while (st === 'perm' && Date.now() - t0 < 60000) {   // รอผู้ใช้กดอนุญาต USB
+      await new Promise((r) => setTimeout(r, 250));
+      st = this.U.state();
+    }
+    if (st === 'none') throw new Error('ไม่พบสาย FTDI — เสียบสายผ่าน OTG แล้วลองใหม่');
+    if (st === 'denied') throw new Error('ไม่ได้อนุญาตให้ใช้สาย USB');
+    if (st !== 'open') throw new Error(st.startsWith('error:') ? st.slice(6) : 'เปิดสายไม่ได้ (' + st + ')');
+    this.U.setBaud(10400);
+    this.rxBuf = [];
+    this.timer = setInterval(() => {
+      if (!this.U.isOpen()) { clearInterval(this.timer); this.timer = null; if (this.onDisconnect) this.onDisconnect(new Error('สายหลุด')); }
+    }, 1000);
+    return { productName: this.U.name() };
+  }
+  pull() { const s = this.U.read(); if (s) this.rxBuf.push(...b64d(s)); }
+  async setBaud(b) { this.U.setBaud(b); }
+  async setBreak(on) { this.U.setBreak(!!on); }
+  async purge() { this.U.purge(); this.rxBuf = []; }
+  clearRx() { this.pull(); this.rxBuf = []; }
+  async write(bytes) { if (!this.U.write(b64e(bytes))) throw new Error('ส่งข้อมูลไม่ได้ (สายหลุด?)'); }
+  async read(n, timeoutMs = 300) {
+    const t0 = performance.now();
+    this.pull();
+    while (this.rxBuf.length < n && performance.now() - t0 <= timeoutMs) {
+      await new Promise((r) => setTimeout(r, 2));
+      this.pull();
+    }
+    return this.rxBuf.splice(0, Math.min(n, this.rxBuf.length));
+  }
+  async close() { if (this.timer) clearInterval(this.timer); this.timer = null; this.U.close(); }
+}

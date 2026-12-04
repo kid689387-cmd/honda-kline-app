@@ -70,6 +70,12 @@ export function histList() {
 export function histClear() { try { localStorage.removeItem('hist'); } catch (_) {} }
 
 export function download(blob, name) {
+  if (window.Android && window.Android.saveFile) {   // ในแอป APK: บันทึกลง Download/WATshop
+    const r = new FileReader();
+    r.onload = () => window.Android.saveFile(name, blob.type || 'application/octet-stream', String(r.result).split(',')[1] || '');
+    r.readAsDataURL(blob);
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
