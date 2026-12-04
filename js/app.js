@@ -40,7 +40,8 @@ function go(p) {
   page = p;
   document.querySelectorAll('.page').forEach((s) => s.classList.toggle('on', s.id === 'p-' + p));
   const mainTabs = ['home', 'files', 'flash', 'analyze'];
-  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.p === p || (b.dataset.p === 'more' && !mainTabs.includes(p))));
+  const navP = p === 'dash' ? 'analyze' : p;
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.p === navP || (b.dataset.p === 'more' && !mainTabs.includes(navP))));
   $('pageName').textContent = $('p-' + p).dataset.name;
   window.scrollTo(0, 0);
   if (p === 'tune' && !$('tuneFrame').getAttribute('src')) $('tuneFrame').src = 'tune/index.html';
@@ -123,7 +124,7 @@ async function connect() {
 }
 async function cleanup(sub) {
   live = false; rom.stop = true;
-  $('btnLive').textContent = 'เริ่มอ่านค่าสด';
+  liveBtns();
   if (port) { try { await port.close(); } catch (_) {} }
   port = null; ecu = null; ecmId = '';
   showEcm();
@@ -295,7 +296,7 @@ $('btnRomStop').addEventListener('click', () => { rom.stop = true; });
 // ---------- เกจเรียลไทม์ ----------
 const G = [
   { k: 'rpm', n: 'รอบเครื่อง', u: 'rpm', d: 0, max: () => +S.rpmMax, hot: (v) => v >= +S.rpmMax * 0.85 },
-  { k: 'ect', n: 'อุณหภูมิเครื่อง', u: '°C', d: 0, max: () => 130, hot: (v) => v >= 105 },
+  { k: 'ect', n: 'อุณหภูมิน้ำ', u: '°C', d: 0, max: () => 130, hot: (v) => v >= 105 },
   { k: 'tps', n: 'ลิ้นเร่ง', u: '%', d: 0, max: () => 100 },
   { k: 'tpsV', n: 'TPS', u: 'V', d: 2, max: () => 5 },
   { k: 'batt', n: 'แรงดันไฟ', u: 'V', d: 1, max: () => 16, hot: (v) => v < 11.8 || v > 15.2 },
@@ -305,20 +306,19 @@ const G = [
   { k: 'inj', n: 'หัวฉีด', u: 'ms', d: 2, max: () => 12 },
   { k: 'ign', n: 'องศาไฟ', u: '°', d: 1, max: () => 50 },
 ];
-let gMode = ls('gMode') || 'd';
 function buildGauges() {
   $('gDigital').innerHTML = G.map((g) => `<div class="g na" id="g-${g.k}"><div class="h"><span class="n">${g.n}</span><span class="v">--<small>${g.u}</small></span></div><div class="bar"><i></i></div></div>`).join('');
   const dial = (g, big) => `<div class="dial${big ? ' big' : ''}" id="a-${g.k}"><svg viewBox="0 0 200 120">
     <path d="M20 110 A80 80 0 0 1 180 110" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round"/>
-    <path class="av" d="M20 110 A80 80 0 0 1 180 110" pathLength="100" fill="none" stroke="var(--ac)" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 100"/>
-    <text x="100" y="98" text-anchor="middle" font-size="${big ? 40 : 34}" font-weight="800" fill="currentColor">--</text></svg>
+    <path class="av" d="M20 110 A80 80 0 0 1 180 110" pathLength="100" fill="none" stroke="var(--ac)" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 100" stroke-opacity="0"/>
+    <text x="100" y="${big ? 98 : 88}" text-anchor="middle" font-size="${big ? 40 : 36}" font-weight="800" fill="currentColor">--</text></svg>
     <div class="dn">${g.n} (${g.u})</div></div>`;
-  $('gAnalog').innerHTML = dial(G[0], true) + G.slice(1, 8).map((g) => dial(g)).join('');
-  $('gDigital').hidden = gMode !== 'd';
-  $('gAnalog').hidden = gMode !== 'a';
-  document.querySelectorAll('#gMode button').forEach((b) => b.classList.toggle('on', b.dataset.m === gMode));
+  // หน้าเกจอนาล็อก: รอบใหญ่ + อุณหภูมิน้ำ / องศาไฟ / หัวฉีด แล้วตามด้วยที่เหลือ
+  const order = ['ect', 'ign', 'inj', 'tps', 'tpsV', 'batt', 'map', 'iat', 'speed'];
+  $('gAnalog').innerHTML = dial(G[0], true) + order.map((k) => dial(G.find((g) => g.k === k))).join('');
 }
-document.querySelectorAll('#gMode button').forEach((b) => b.addEventListener('click', () => { gMode = b.dataset.m; ls('gMode', gMode); buildGauges(); }));
+// ปุ่ม ดิจิทัล/อนาล็อก = สลับหน้า
+document.querySelectorAll('#gMode button, #gMode2 button').forEach((b) => b.addEventListener('click', () => go(b.dataset.m === 'a' ? 'dash' : 'analyze')));
 buildGauges();
 
 function showLive(d) {
@@ -334,6 +334,7 @@ function showLive(d) {
     const a = $('a-' + g.k);
     if (a) {
       a.querySelector('.av').setAttribute('stroke-dasharray', `${pct} 100`);
+      a.querySelector('.av').setAttribute('stroke-opacity', pct > 0.5 ? '1' : '0');
       a.querySelector('.av').setAttribute('stroke', hot ? 'var(--red)' : 'var(--ac)');
       a.querySelector('text').textContent = has ? Number(v).toFixed(g.d) : '--';
     }
@@ -360,18 +361,21 @@ async function liveLoop() {
       if (++fails >= 5) { toast('อ่านค่าไม่ได้: ' + e.message, true); live = false; break; }
     }
     const el = performance.now() - t0;
-    if (el > 1000) { $('rate').textContent = `${(n * 1000 / el).toFixed(1)} ครั้ง/วิ${rec ? ` · บันทึก ${rows.length} แถว` : ''}`; n = 0; t0 = performance.now(); }
+    if (el > 1000) { $('rate').textContent = $('rate2').textContent = `${(n * 1000 / el).toFixed(1)} ครั้ง/วิ${rec ? ` · บันทึก ${rows.length} แถว` : ''}`; n = 0; t0 = performance.now(); }
     await new Promise((r) => setTimeout(r, parseInt(S.pollMs, 10)));
   }
-  $('btnLive').textContent = 'เริ่มอ่านค่าสด';
+  liveBtns();
   releaseWake();
 }
-$('btnLive').addEventListener('click', () => {
+function liveBtns() { $('btnLive').textContent = $('btnLive2').textContent = live ? 'หยุด' : 'เริ่มอ่านค่าสด'; }
+function toggleLive() {
   if (!live && !need()) return;
   live = !live;
-  $('btnLive').textContent = live ? 'หยุด' : 'เริ่มอ่านค่าสด';
+  liveBtns();
   if (live) { keepAwake(); liveLoop(); }
-});
+}
+$('btnLive').addEventListener('click', toggleLive);
+$('btnLive2').addEventListener('click', toggleLive);
 $('btnRec').addEventListener('click', () => {
   rec = !rec;
   $('btnRec').className = 'btn ' + (rec ? 'rec' : 'ghost');

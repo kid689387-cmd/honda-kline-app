@@ -126,11 +126,12 @@ select, input[type=text], #rawIn { background: var(--soft); color: var(--text); 
 .g .bar i { display: block; height: 100%; width: 0; background: var(--ac); border-radius: 99px; transition: width .12s linear; }
 .g.hot .v { color: var(--red); } .g.hot .bar i { background: var(--red); }
 .g.na .v { color: var(--line); }
-.analog { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.analog { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 6px; margin-top: 14px; }
 .analog .dial { text-align: center; }
 .analog .dial.big { grid-column: 1 / -1; }
 .analog svg { width: 100%; display: block; }
-.analog .dn { color: var(--dim); font-size: 14px; margin-top: -8px; }
+.analog .dn { color: var(--dim); font-size: 13px; margin-top: -4px; line-height: 1.2; }
+.analog .dial.big .dn { font-size: 15px; }
 .dlist .d { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; background: #fdecee; margin-top: 10px; }
 :root[data-dark="1"] .dlist .d { background: #3a1419; }
 .dlist .d b { color: var(--red); font-size: 22px; min-width: 62px; }

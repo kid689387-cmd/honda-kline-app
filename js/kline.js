@@ -107,6 +107,9 @@ export class HondaKLine {
       map: b[9],
       batt: b[12] / 10,
       speed: b[13],
+      // ทดลอง: ตำแหน่ง/สเกลตามตาราง 0x11 ที่ใช้กันทั่วไป ต้องเทียบกับรถจริง
+      inj: b.length >= 16 ? (((b[14] << 8) | b[15]) * 0.004) : null,
+      ign: b.length >= 17 ? b[16] / 2 - 64 : null,
     };
   }
 
@@ -230,7 +233,9 @@ export class SimPort {
       const rpm = Math.round(1500 + 4500 * (0.5 + 0.5 * Math.sin(this.t)));
       const tps = Math.round(160 * (0.5 + 0.5 * Math.sin(this.t)));
       const d = [rpm >> 8, rpm & 0xff, 40 + tps / 2, tps, 90, 125, 140, 72, 120, 38, 0, 0,
-        128 + Math.round(Math.random() * 4), Math.round(rpm / 90), 0x08, 0x20, 0x70];
+        128 + Math.round(Math.random() * 4), Math.round(rpm / 90)];
+      const inj = Math.round((2.2 + 5 * tps / 160) / 0.004), ign = Math.round((12 + rpm / 400 + 64) * 2);
+      d.push(inj >> 8, inj & 0xff, ign);
       return this.reply([0x71, arg, ...d.map((x) => x & 0xff)]);
     }
     if (cmd === 0x74 || cmd === 0x73) {

@@ -108,7 +108,6 @@
         <div class="seg sm" id="gMode"><button class="on" data-m="d">ดิจิทัล</button><button data-m="a">อนาล็อก</button></div>
       </div>
       <div id="gDigital" class="gauges"></div>
-      <div id="gAnalog" class="analog" hidden></div>
       <div class="row">
         <button class="btn" id="btnLive">เริ่มอ่านค่าสด</button>
         <button class="btn ghost" id="btnRec">● บันทึก</button>
@@ -124,6 +123,21 @@
       </div>
       <label class="chk"><input type="checkbox" id="dtcPast"> อ่านรหัสย้อนหลัง</label>
       <div id="dtcList" class="dlist"><p class="empty">ยังไม่ได้อ่าน</p></div>
+    </div>
+  </section>
+
+  <!-- ================= เกจอนาล็อก ================= -->
+  <section class="page" id="p-dash" data-name="เกจอนาล็อก">
+    <div class="card">
+      <div class="row between">
+        <h3>เกจเรียลไทม์</h3>
+        <div class="seg sm" id="gMode2"><button data-m="d">ดิจิทัล</button><button class="on" data-m="a">อนาล็อก</button></div>
+      </div>
+      <div id="gAnalog" class="analog"></div>
+      <div class="row">
+        <button class="btn" id="btnLive2">เริ่มอ่านค่าสด</button>
+        <small class="muted" id="rate2"></small>
+      </div>
     </div>
   </section>
 
@@ -192,6 +206,7 @@
     <button class="mi" data-p="tune">📊 ตารางจูน (แก้ตาราง)</button>
     <button class="mi" data-p="history">📜 ประวัติการใช้งาน</button>
     <button class="mi" data-p="settings">⚙️ ตั้งค่า</button>
+    <button class="mi" data-p="dash">⏱ เกจอนาล็อก</button>
     <button class="mi" data-p="analyze">🩺 วิเคราะห์/DTC</button>
     <button class="mi" data-p="tools">🔧 เครื่องมือ / คอนโซล</button>
   </div>
