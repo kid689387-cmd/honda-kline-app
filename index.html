@@ -3,111 +3,199 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#050b16">
+<meta name="theme-color" content="#0b5cd6">
 <title>WATshop K-Line</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
   <img src="icons/logo.png" alt="WATshop" class="logo">
-  <div class="title">
-    <b>K-Line Tool</b>
-    <small id="status">ยังไม่เชื่อมต่อ</small>
-  </div>
-  <button id="btnConnect" class="btn primary">เชื่อมต่อ</button>
+  <div class="title"><b>WATshop <span class="ac">K-Line</span></b><small id="pageName">หน้าหลัก</small></div>
+  <button id="pill" class="pill">ยังไม่เชื่อมต่อ</button>
 </header>
 
 <main>
-  <!-- หน้าปัด -->
-  <section id="tab-dash" class="tab active">
-    <div class="rpm-wrap">
-      <svg viewBox="0 0 200 120" class="rpm">
-        <path d="M20 110 A80 80 0 0 1 180 110" class="arc-bg"/>
-        <path d="M20 110 A80 80 0 0 1 180 110" class="arc-red" pathLength="100"/>
-        <path id="rpmArc" d="M20 110 A80 80 0 0 1 180 110" class="arc-val" pathLength="100"/>
-      </svg>
-      <div class="rpm-num"><span id="vRpm">0</span><small>RPM</small></div>
-    </div>
-    <div class="grid">
-      <div class="tile"><small>ลิ้นเร่ง TPS</small><b id="vTps">-</b><i>%</i></div>
-      <div class="tile"><small>ความเร็ว</small><b id="vSpeed">-</b><i>km/h</i></div>
-      <div class="tile"><small>อุณหภูมิเครื่อง</small><b id="vEct">-</b><i>°C</i></div>
-      <div class="tile"><small>อุณหภูมิอากาศ</small><b id="vIat">-</b><i>°C</i></div>
-      <div class="tile"><small>MAP</small><b id="vMap">-</b><i>kPa</i></div>
-      <div class="tile"><small>แบตเตอรี่</small><b id="vBatt">-</b><i>V</i></div>
-    </div>
-    <div class="row">
-      <button id="btnLive" class="btn">เริ่มอ่านค่าสด</button>
-      <span class="muted" id="rate"></span>
-    </div>
-    <details class="card">
-      <summary>ข้อมูลดิบตาราง (แรงดันเซนเซอร์)</summary>
-      <div class="volts" id="volts"></div>
-      <code id="liveRaw" class="raw">-</code>
-    </details>
-  </section>
-
-  <!-- รหัสเสีย -->
-  <section id="tab-dtc" class="tab">
-    <div class="row">
-      <button id="btnDtc" class="btn primary">อ่านรหัสเสีย</button>
-      <label class="switch"><input type="checkbox" id="dtcPast"> ย้อนหลัง</label>
-    </div>
-    <div id="dtcList" class="list"><p class="muted">เปิดสวิตช์กุญแจ แล้วกด อ่านรหัสเสีย</p></div>
-    <button id="btnClear" class="btn danger wide">ลบรหัสเสีย</button>
-  </section>
-
-  <!-- บันทึก -->
-  <section id="tab-log" class="tab">
-    <div class="card">
-      <p>บันทึกค่าสดทุกครั้งที่อ่าน แล้วส่งออกเป็นไฟล์ CSV (เปิดใน Excel/Google Sheets ได้)</p>
-      <div class="row">
-        <button id="btnRec" class="btn primary">เริ่มบันทึก</button>
-        <button id="btnCsv" class="btn">ดาวน์โหลด CSV</button>
-        <button id="btnRecClear" class="btn">ล้าง</button>
+  <!-- ================= หน้าหลัก ================= -->
+  <section class="page on" id="p-home" data-name="หน้าหลัก">
+    <div class="card conn">
+      <div class="ring" id="ring"><i></i></div>
+      <div class="ct">
+        <small>การเชื่อมต่อ ECU</small>
+        <b id="connTitle">พร้อมเชื่อมต่อ</b>
+        <p id="connSub">เสียบสาย FTDI เข้ามือถือ (OTG) แล้วกดเชื่อมต่อ</p>
       </div>
-      <p class="muted" id="recInfo">0 แถว</p>
+      <button class="btn big" id="btnConnect">เชื่อมต่อ ECU</button>
     </div>
-    <canvas id="chart" width="600" height="260"></canvas>
+    <div class="card">
+      <small class="lbl">รหัสกล่อง (ECM ID)</small>
+      <div class="ecm" id="ecmId">—</div>
+    </div>
+    <div class="card quick">
+      <button class="qa solid" data-go="flash">แฟลช</button>
+      <button class="qa" data-go="rom">ดูดไฟล์<br>รอม</button>
+      <button class="qa" data-go="analyze">เรียล<br>ไทม์</button>
+    </div>
+    <div class="card">
+      <h3>งานล่าสุด</h3>
+      <div id="recent" class="hlist"><p class="empty">ยังไม่มีประวัติ</p></div>
+    </div>
   </section>
 
-  <!-- ข้อมูล ECU / คอนโซล -->
-  <section id="tab-tools" class="tab">
+  <!-- ================= ไฟล์ ================= -->
+  <section class="page" id="p-files" data-name="ไฟล์">
     <div class="card">
-      <div class="row"><button id="btnId" class="btn">อ่าน ECM ID</button><code id="ecmId">-</code></div>
+      <h3>เพิ่มไฟล์จากเครื่อง</h3>
+      <label class="drop">
+        <input type="file" id="fileIn" multiple hidden>
+        <span class="up">↑</span>
+        <b>เลือกไฟล์ .bin / .xdf จากเครื่อง</b>
+        <small>แตะเพื่อเลือกไฟล์ที่คุณจูนไว้ หรือไฟล์นิยามตาราง</small>
+      </label>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>คลังไฟล์ในแอป</h3><small class="muted" id="libCount"></small></div>
+      <div class="seg" id="libSeg">
+        <button class="on" data-k="all">ทั้งหมด</button><button data-k="bin">BIN</button><button data-k="xdf">XDF</button><button data-k="rom">รอมที่ดูด</button>
+      </div>
+      <div id="libList" class="flist"><p class="empty">ยังไม่มีไฟล์</p></div>
+    </div>
+  </section>
+
+  <!-- ================= แฟลช ================= -->
+  <section class="page" id="p-flash" data-name="แฟลช ECU">
+    <div class="steps" id="steps">
+      <div class="st"><i>1</i><span>เชื่อมต่อ</span></div>
+      <div class="st"><i>2</i><span>เลือกไฟล์</span></div>
+      <div class="st"><i>3</i><span>แฟลช</span></div>
+    </div>
+    <div class="card kv">
+      <div><span>สถานะกล่อง</span><b id="fState">ยังไม่เชื่อมต่อ</b></div>
+      <div><span>รหัสกล่อง (ECM ID)</span><b id="fEcm">—</b></div>
+      <div><span>จำนวนครั้งที่แฟลช</span><b>—</b></div>
+      <div><span>ไฟล์ที่จะเขียน</span><b id="fFile">—</b></div>
+    </div>
+    <div class="card">
+      <div class="prog"><i id="fProg"></i></div>
+      <b class="pct" id="fPct">0%</b>
+      <div class="note" id="fMsg">ยังไม่เชื่อมต่อ — ไปหน้าหลักเพื่อเชื่อมต่อก่อน</div>
+      <button class="btn big" id="btnFlash" disabled>🔒 เขียนลงกล่อง (ยังปิดไว้)</button>
+      <small class="muted">ปิดการเขียนไว้จนกว่าจะยืนยันขั้นตอนปลดล็อก/เขียนของกล่องรุ่นนั้นกับกล่องสำรองบนโต๊ะ และแก้ checksum ได้ถูกต้อง</small>
+    </div>
+    <div class="card" id="romCard">
+      <h3>ดูดไฟล์รอมจากกล่อง <small class="muted">(อ่านอย่างเดียว ไม่เขียนลงกล่อง)</small></h3>
       <div class="row">
-        <label>ตารางค่าสด <select id="liveTable">
-          <option value="17">0x11 (มาตรฐาน)</option><option value="16">0x10</option>
-          <option value="23">0x17</option><option value="19">0x13</option>
+        <label>ขนาดรอม <select id="romSize">
+          <option value="65536">64 KB</option><option value="131072">128 KB</option>
+          <option value="262144" selected>256 KB</option><option value="524288">512 KB</option>
         </select></label>
-        <label>รอบอ่าน <select id="pollMs">
-          <option>50</option><option selected>100</option><option>200</option><option>500</option>
-        </select> ms</label>
       </div>
-      <div class="row"><button id="btnScan" class="btn">สแกนตาราง 0x00–0xFF</button><button id="btnScanSave" class="btn">บันทึกผลสแกน</button></div>
+      <div class="prog"><i id="romProg"></i></div>
+      <div class="note" id="romMsg">ไฟล์ที่ได้จะเก็บไว้ในคลังไฟล์ (หน้า ไฟล์)</div>
+      <div class="row">
+        <button class="btn" id="btnRom">เริ่มดูดรอม</button>
+        <button class="btn ghost" id="btnRomStop" disabled>หยุด</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= วิเคราะห์ ================= -->
+  <section class="page" id="p-analyze" data-name="วิเคราะห์">
+    <div class="card">
+      <div class="row between">
+        <h3>เกจเรียลไทม์</h3>
+        <div class="seg sm" id="gMode"><button class="on" data-m="d">ดิจิทัล</button><button data-m="a">อนาล็อก</button></div>
+      </div>
+      <div id="gDigital" class="gauges"></div>
+      <div id="gAnalog" class="analog" hidden></div>
+      <div class="row">
+        <button class="btn" id="btnLive">เริ่มอ่านค่าสด</button>
+        <button class="btn ghost" id="btnRec">● บันทึก</button>
+        <button class="btn ghost" id="btnCsv">CSV</button>
+        <small class="muted" id="rate"></small>
+      </div>
     </div>
     <div class="card">
-      <b>คอนโซล</b>
-      <p class="muted">พิมพ์ไบต์ hex เช่น <code>72 00 71 11</code> (ช่องที่ 2 และ checksum ใส่ให้อัตโนมัติ)</p>
-      <div class="row"><input id="rawIn" placeholder="72 00 71 11" autocapitalize="characters"><button id="btnRaw" class="btn">ส่ง</button></div>
+      <h3>รหัสปัญหา (DTC)</h3>
+      <div class="row two">
+        <button class="btn outline" id="btnDtc">อ่านรหัส</button>
+        <button class="btn ghost" id="btnClear">ล้างรหัส</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="dtcPast"> อ่านรหัสย้อนหลัง</label>
+      <div id="dtcList" class="dlist"><p class="empty">ยังไม่ได้อ่าน</p></div>
+    </div>
+  </section>
+
+  <!-- ================= ตารางจูน ================= -->
+  <section class="page full" id="p-tune" data-name="ตารางจูน">
+    <iframe id="tuneFrame" title="ตารางจูน"></iframe>
+  </section>
+
+  <!-- ================= ประวัติ ================= -->
+  <section class="page" id="p-history" data-name="ประวัติการใช้งาน">
+    <div class="card">
+      <div class="row between"><h3>ประวัติการใช้งาน</h3><button class="btn ghost sm" id="btnHistClear">ล้าง</button></div>
+      <div id="histList" class="hlist"></div>
+    </div>
+  </section>
+
+  <!-- ================= ตั้งค่า ================= -->
+  <section class="page" id="p-settings" data-name="ตั้งค่า">
+    <div class="card set">
+      <h3>หน้าตา</h3>
+      <div class="sr"><span>สีหลัก</span><div class="seg sm" id="accent">
+        <button data-c="blue">น้ำเงิน</button><button data-c="red">แดง</button><button data-c="green">เขียว</button></div></div>
+      <div class="sr"><span>โหมดมืด</span><input type="checkbox" class="sw" id="dark"></div>
+    </div>
+    <div class="card set">
+      <h3>การอ่านค่า</h3>
+      <div class="sr"><span>ตารางค่าสด</span><select id="liveTable">
+        <option value="17">0x11 (มาตรฐาน)</option><option value="16">0x10</option><option value="23">0x17</option><option value="19">0x13</option></select></div>
+      <div class="sr"><span>รอบอ่าน (ms)</span><select id="pollMs"><option>50</option><option selected>100</option><option>200</option><option>500</option></select></div>
+      <div class="sr"><span>รอบเต็มเกจ</span><select id="rpmMax"><option>10000</option><option selected>12000</option><option>14000</option></select></div>
+    </div>
+    <div class="card set">
+      <h3>ทดสอบ</h3>
+      <div class="sr"><span>โหมดจำลอง (ไม่ต้องต่อสาย)</span><input type="checkbox" class="sw" id="simMode"></div>
+    </div>
+    <p class="muted center">WATshop K-Line · v2</p>
+  </section>
+
+  <!-- ================= เครื่องมือ ================= -->
+  <section class="page" id="p-tools" data-name="เครื่องมือ">
+    <div class="card">
+      <h3>ข้อมูลกล่อง</h3>
+      <div class="row"><button class="btn outline" id="btnId">อ่าน ECM ID</button><code id="ecmId2">—</code></div>
+      <div class="row"><button class="btn outline" id="btnScan">สแกนตาราง 0x00–0xFF</button><button class="btn ghost" id="btnScanSave">บันทึกผล</button></div>
+    </div>
+    <div class="card">
+      <h3>คอนโซล</h3>
+      <small class="muted">พิมพ์ hex เช่น <code>72 00 71 11</code> (ช่องที่ 2 และ checksum ใส่ให้อัตโนมัติ · ส่งได้เฉพาะคำสั่งอ่าน)</small>
+      <div class="row"><input id="rawIn" placeholder="72 00 71 11"><button class="btn" id="btnRaw">ส่ง</button></div>
       <pre id="console" class="console"></pre>
-    </div>
-    <div class="card">
-      <label class="switch"><input type="checkbox" id="simMode"> โหมดจำลอง (ทดสอบไม่ต้องต่อสาย)</label>
-      <p class="muted">เขียน/แฟลชกล่อง ECU ยังปิดไว้ จนกว่าจะยืนยันโปรโตคอลกับกล่องจริง</p>
     </div>
   </section>
 </main>
 
-<nav class="bottom">
-  <button data-tab="dash" class="active">หน้าปัด</button>
-  <button data-tab="dtc">รหัสเสีย</button>
-  <button data-tab="log">บันทึก</button>
-  <button data-tab="tools">เครื่องมือ</button>
+<nav class="bottom" id="nav">
+  <button data-p="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/></svg>หน้าหลัก</button>
+  <button data-p="files"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9h18"/></svg>ไฟล์</button>
+  <button data-p="flash"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>แฟลช</button>
+  <button data-p="analyze"><svg viewBox="0 0 24 24"><path d="M2 12h5l2-5 4 10 2-5h7"/></svg>วิเคราะห์</button>
+  <button data-p="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>เพิ่มเติม</button>
 </nav>
+
+<div class="sheet-bg" id="more">
+  <div class="sheet">
+    <i class="grab"></i>
+    <button class="mi" data-p="tune">📊 ตารางจูน (แก้ตาราง)</button>
+    <button class="mi" data-p="history">📜 ประวัติการใช้งาน</button>
+    <button class="mi" data-p="settings">⚙️ ตั้งค่า</button>
+    <button class="mi" data-p="analyze">🩺 วิเคราะห์/DTC</button>
+    <button class="mi" data-p="tools">🔧 เครื่องมือ / คอนโซล</button>
+  </div>
+</div>
 
 <div id="toast" class="toast"></div>
 <script type="module" src="js/app.js"></script>

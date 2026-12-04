@@ -1,26 +1,79 @@
 import { FtdiPort } from './ftdi.js';
 import { HondaKLine, SimPort, hex, dtcDescribe } from './kline.js';
+import { addFile, listFiles, getFile, deleteFile, kb, hist, histList, histClear, download } from './lib.js';
 
 const $ = (id) => document.getElementById(id);
-let port = null;
-let ecu = null;
-let live = false;
-let rec = false;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ls = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (_) { return null; } };
+
+let port = null, ecu = null, ecmId = '';
+let live = false, rec = false;
 const rows = [];
 let scanResult = [];
+let flashFileId = ls('flashFile');
+const rom = { on: false, stop: false, pct: 0, addr: 0, size: 0, msg: '', file: '' };
 
-// ---------- UI helpers ----------
+// ---------- ทั่วไป ----------
 function toast(msg, err = false) {
   const t = $('toast');
   t.textContent = msg;
   t.className = 'toast show' + (err ? ' err' : '');
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => (t.className = 'toast'), 2500);
+  toast.t = setTimeout(() => (t.className = 'toast'), 2600);
 }
-function setStatus(msg, cls = '') { const s = $('status'); s.textContent = msg; s.className = cls; }
+function timeStr(t) {
+  const d = new Date(t), z = (n) => String(n).padStart(2, '0');
+  return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+function log(m) { hist(m); drawHistory(); }
 
+// ป้องกันส่งคำสั่งซ้อนกันบนสายเดียว
+let chain = Promise.resolve();
+function exclusive(fn) { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; }
+
+// ---------- หน้า ----------
+let page = 'home';
+function go(p) {
+  if (p === 'more') { $('more').classList.add('on'); return; }
+  $('more').classList.remove('on');
+  if (p === 'rom') { go('flash'); setTimeout(() => $('romCard').scrollIntoView({ behavior: 'smooth' }), 50); return; }
+  page = p;
+  document.querySelectorAll('.page').forEach((s) => s.classList.toggle('on', s.id === 'p-' + p));
+  const mainTabs = ['home', 'files', 'flash', 'analyze'];
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.p === p || (b.dataset.p === 'more' && !mainTabs.includes(p))));
+  $('pageName').textContent = $('p-' + p).dataset.name;
+  window.scrollTo(0, 0);
+  if (p === 'tune' && !$('tuneFrame').getAttribute('src')) $('tuneFrame').src = 'tune/index.html';
+  if (p === 'files') drawFiles();
+  if (p === 'history') drawHistory();
+  if (p === 'flash') drawFlash();
+  history.replaceState(null, '', '#' + p);
+}
+document.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => go(b.dataset.p)));
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+$('more').addEventListener('click', (e) => { if (e.target === $('more')) $('more').classList.remove('on'); });
+
+// ---------- ตั้งค่า ----------
+const S = Object.assign({ accent: 'blue', dark: false, liveTable: '17', pollMs: '100', rpmMax: '12000', sim: false }, ls('settings') || {});
+function applySettings() {
+  document.documentElement.dataset.accent = S.accent;
+  document.documentElement.dataset.dark = S.dark ? '1' : '';
+  document.querySelectorAll('#accent button').forEach((b) => b.classList.toggle('on', b.dataset.c === S.accent));
+  $('dark').checked = S.dark; $('simMode').checked = S.sim;
+  $('liveTable').value = S.liveTable; $('pollMs').value = S.pollMs; $('rpmMax').value = S.rpmMax;
+  document.querySelector('meta[name=theme-color]').content = S.dark ? '#141a25' : '#ffffff';
+}
+function saveSettings() { ls('settings', S); applySettings(); }
+document.querySelectorAll('#accent button').forEach((b) => b.addEventListener('click', () => { S.accent = b.dataset.c; saveSettings(); }));
+$('dark').addEventListener('change', () => { S.dark = $('dark').checked; saveSettings(); });
+$('simMode').addEventListener('change', () => { S.sim = $('simMode').checked; saveSettings(); });
+for (const k of ['liveTable', 'pollMs', 'rpmMax']) $(k).addEventListener('change', () => { S[k] = $(k).value; saveSettings(); buildGauges(); });
+applySettings();
+
+// ---------- คอนโซล ----------
 const con = $('console');
-function logLine(kind, bytes) {
+function conLine(kind, bytes) {
+  if (page !== 'tools') return;
   const line = document.createElement('div');
   line.className = kind === 'TX' ? 'tx' : kind === 'RX' ? 'rx' : 'er';
   line.textContent = `${kind} ${Array.isArray(bytes) ? hex(bytes) : bytes}`;
@@ -28,84 +81,267 @@ function logLine(kind, bytes) {
   while (con.childNodes.length > 300) con.removeChild(con.firstChild);
   con.scrollTop = con.scrollHeight;
 }
-let consoleOn = false; // ไม่ log ตอนอ่านค่าสดต่อเนื่อง จะได้ไม่รก
-
-// ป้องกันส่งคำสั่งซ้อนกันบนสายเดียว
-let chain = Promise.resolve();
-function exclusive(fn) {
-  const p = chain.then(fn, fn);
-  chain = p.catch(() => {});
-  return p;
-}
-
-// ---------- แท็บ ----------
-document.querySelectorAll('.bottom button').forEach((b) => b.addEventListener('click', () => {
-  document.querySelectorAll('.bottom button').forEach((x) => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
-  consoleOn = b.dataset.tab === 'tools';
-}));
 
 // ---------- เชื่อมต่อ ----------
+function setConn(state, sub) {
+  const ring = $('ring'), pill = $('pill'), btn = $('btnConnect');
+  ring.className = 'ring' + (state === 'ok' ? ' ok' : state === 'busy' ? ' busy' : '');
+  const sim = S.sim && state === 'ok';
+  $('connTitle').textContent = state === 'ok' ? 'เชื่อมต่อแล้ว' : state === 'busy' ? 'กำลังเชื่อมต่อ…' : 'พร้อมเชื่อมต่อ';
+  $('connSub').textContent = sub || (state === 'ok' ? (sim ? 'โหมดจำลอง' : 'สาย FTDI · 10400 bps') : 'เสียบสาย FTDI เข้ามือถือ (OTG) แล้วกดเชื่อมต่อ');
+  pill.textContent = state === 'ok' ? (sim ? 'จำลอง' : 'เชื่อมต่อแล้ว') : state === 'busy' ? 'กำลังต่อ…' : 'ยังไม่เชื่อมต่อ';
+  pill.className = 'pill' + (state === 'ok' ? (sim ? ' sim' : ' ok') : '');
+  btn.textContent = state === 'ok' ? 'ตัดการเชื่อมต่อ' : 'เชื่อมต่อ ECU';
+  btn.disabled = state === 'busy';
+  drawFlash();
+}
+
 async function connect() {
   if (ecu) return disconnect();
   try {
-    if ($('simMode').checked) {
-      port = new SimPort();
-    } else {
-      if (!FtdiPort.supported()) {
-        toast('เบราว์เซอร์นี้ไม่รองรับ WebUSB ใช้ Chrome บน Android', true);
-        return;
-      }
+    if (S.sim) port = new SimPort();
+    else {
+      if (!FtdiPort.supported()) { toast('เบราว์เซอร์นี้ไม่รองรับ WebUSB ใช้ Chrome บน Android', true); return; }
       port = new FtdiPort();
-      port.onDisconnect = () => { toast('สายหลุด', true); cleanup(); };
-      setStatus('เลือกสาย FTDI…');
+      port.onDisconnect = () => { toast('สายหลุด', true); cleanup('สายหลุด'); };
+      setConn('busy', 'เลือกสาย FTDI จากรายการ');
       await port.requestAndOpen();
     }
-    ecu = new HondaKLine(port, (k, b) => consoleOn && logLine(k, b));
-    setStatus('กำลังปลุก ECU…');
+    ecu = new HondaKLine(port, conLine);
+    setConn('busy', 'กำลังปลุก ECU…');
     await exclusive(() => ecu.connect());
-    setStatus($('simMode').checked ? 'เชื่อมต่อแล้ว (จำลอง)' : 'เชื่อมต่อ ECU แล้ว', 'ok');
-    $('btnConnect').textContent = 'ตัดสาย';
-    try { $('ecmId').textContent = await exclusive(() => ecu.readEcmId()); } catch (_) {}
+    setConn('ok');
+    try { ecmId = await exclusive(() => ecu.readEcmId()); } catch (_) { ecmId = ''; }
+    showEcm();
+    log('เชื่อมต่อ ECU' + (S.sim ? ' (จำลอง)' : '') + (ecmId ? ' · ' + ecmId : ''));
   } catch (e) {
-    setStatus(e.message || String(e), 'err');
-    if (e.name !== 'NotFoundError') toast(e.message || String(e), true);
-    await cleanup();
+    const msg = e.name === 'NotFoundError' ? 'ยังไม่ได้เลือกสาย' : (e.message || String(e));
+    await cleanup(msg);
+    if (e.name !== 'NotFoundError') toast(msg, true);
   }
 }
-async function cleanup() {
-  live = false;
+async function cleanup(sub) {
+  live = false; rom.stop = true;
   $('btnLive').textContent = 'เริ่มอ่านค่าสด';
   if (port) { try { await port.close(); } catch (_) {} }
-  port = null; ecu = null;
-  $('btnConnect').textContent = 'เชื่อมต่อ';
+  port = null; ecu = null; ecmId = '';
+  showEcm();
+  setConn('idle', sub);
   releaseWake();
 }
-async function disconnect() { await cleanup(); setStatus('ยังไม่เชื่อมต่อ'); }
+async function disconnect() { await cleanup(); }
 $('btnConnect').addEventListener('click', connect);
+$('pill').addEventListener('click', () => go('home'));
 
 function need() {
-  if (!ecu) { toast('กด เชื่อมต่อ ก่อน', true); return false; }
+  if (!ecu) { toast('กด เชื่อมต่อ ECU ที่หน้าหลักก่อน', true); return false; }
+  if (rom.on) { toast('กำลังดูดรอมอยู่ รอให้เสร็จหรือกดหยุดก่อน', true); return false; }
   return true;
 }
+function showEcm() {
+  $('ecmId').textContent = ecmId || '—';
+  $('ecmId2').textContent = ecmId || '—';
+  $('fEcm').textContent = ecmId || '—';
+}
 
-// ---------- ค่าสด ----------
+// ---------- งานล่าสุด / ประวัติ ----------
+function histHtml(list) {
+  return list.length ? list.map((h) => `<div class="h"><time>${timeStr(h.t)}</time><span>${esc(h.m)}</span></div>`).join('')
+    : '<p class="empty">ยังไม่มีประวัติ</p>';
+}
+function drawHistory() {
+  const h = histList();
+  $('recent').innerHTML = histHtml(h.slice(0, 5));
+  $('histList').innerHTML = histHtml(h);
+}
+$('btnHistClear').addEventListener('click', () => { if (confirm('ล้างประวัติทั้งหมด?')) { histClear(); drawHistory(); } });
+
+// ---------- ไฟล์ ----------
+let libFilter = 'all';
+$('fileIn').addEventListener('change', async (e) => {
+  const files = [...e.target.files];
+  for (const f of files) {
+    const rec = await addFile(f.name, await f.arrayBuffer(), 'upload');
+    log(`เพิ่มไฟล์ ${f.name} (${kb(rec.size)})`);
+  }
+  e.target.value = '';
+  if (files.length) toast(`เพิ่ม ${files.length} ไฟล์แล้ว`);
+  drawFiles();
+});
+document.querySelectorAll('#libSeg button').forEach((b) => b.addEventListener('click', () => {
+  libFilter = b.dataset.k;
+  document.querySelectorAll('#libSeg button').forEach((x) => x.classList.toggle('on', x === b));
+  drawFiles();
+}));
+async function drawFiles() {
+  let all = [];
+  try { all = await listFiles(); } catch (_) {}
+  const list = all.filter((f) => libFilter === 'all' || (libFilter === 'rom' ? f.src === 'rom' : f.kind === libFilter));
+  $('libCount').textContent = `${all.length} ไฟล์`;
+  $('libList').innerHTML = list.length ? list.map((f) => {
+    const cls = f.src === 'rom' ? 'rom' : f.kind;
+    const label = f.src === 'rom' ? 'ROM' : f.kind.toUpperCase();
+    const src = { upload: 'จากเครื่อง', rom: 'ดูดจากกล่อง', tune: 'จากตารางจูน' }[f.src] || '';
+    return `<div class="f${f.id === flashFileId ? ' sel' : ''}" data-id="${f.id}">
+      <span class="ic ${cls}">${label}</span>
+      <span class="t"><b>${esc(f.name)}</b><small>${kb(f.size)} · ${src} · ${timeStr(f.time)}</small></span>
+      <span class="act">${f.kind === 'bin' ? '<button data-a="flash" title="ใช้ไฟล์นี้แฟลช">⚡</button>' : ''}<button data-a="tune" title="เปิดในตารางจูน">📊</button><button data-a="dl" title="ดาวน์โหลด">⤓</button><button data-a="del" title="ลบ">🗑</button></span>
+    </div>`;
+  }).join('') : '<p class="empty">ยังไม่มีไฟล์</p>';
+}
+$('libList').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a]');
+  if (!b) return;
+  const id = Number(b.closest('.f').dataset.id);
+  const f = await getFile(id);
+  if (!f) return;
+  if (b.dataset.a === 'del') {
+    if (!confirm(`ลบ ${f.name}?`)) return;
+    await deleteFile(id);
+    if (flashFileId === id) { flashFileId = null; ls('flashFile', null); }
+    drawFiles();
+  } else if (b.dataset.a === 'dl') {
+    download(new Blob([f.data]), f.name);
+  } else if (b.dataset.a === 'flash') {
+    flashFileId = id; ls('flashFile', id);
+    toast(`เลือก ${f.name} สำหรับแฟลช`);
+    go('flash');
+  } else if (b.dataset.a === 'tune') {
+    go('tune');
+    openInTune(f);
+  }
+});
+function openInTune(f) {
+  const fr = $('tuneFrame');
+  let tries = 0;
+  const send = () => {
+    const w = fr.contentWindow;
+    if (!w || !w.setBin || !w.openXdf) { if (++tries < 50) setTimeout(send, 200); return; }
+    if (f.kind === 'xdf') w.openXdf(f.data, f.name); else w.setBin(f.data, f.name);
+  };
+  send();
+}
+
+// ---------- แฟลช ----------
+async function drawFlash() {
+  let f = null;
+  if (flashFileId != null) { try { f = await getFile(flashFileId); } catch (_) {} if (!f) flashFileId = null; }
+  $('fState').textContent = ecu ? (S.sim ? 'เชื่อมต่อแล้ว (จำลอง)' : 'เชื่อมต่อแล้ว') : 'ยังไม่เชื่อมต่อ';
+  $('fFile').textContent = f ? `${f.name} (${kb(f.size)})` : '—';
+  const st = document.querySelectorAll('#steps .st');
+  const done = [!!ecu, !!f, false];
+  const cur = done.indexOf(false);
+  st.forEach((s, i) => { s.className = 'st' + (done[i] ? ' done' : i === cur ? ' cur' : ''); });
+  $('fMsg').textContent = !ecu ? 'ยังไม่เชื่อมต่อ — ไปหน้าหลักเพื่อเชื่อมต่อก่อน'
+    : !f ? 'เลือกไฟล์ .bin ที่หน้า ไฟล์ (กดปุ่ม ⚡ ที่ไฟล์)'
+    : 'พร้อมแล้ว แต่การเขียนลงกล่องยังปิดไว้เพื่อความปลอดภัย';
+}
+
+// ---------- ดูดรอม ----------
+function romUi() {
+  $('romProg').style.width = rom.pct + '%';
+  $('romMsg').textContent = rom.msg || 'ไฟล์ที่ได้จะเก็บไว้ในคลังไฟล์ (หน้า ไฟล์)';
+  $('btnRom').disabled = rom.on;
+  $('btnRomStop').disabled = !rom.on;
+}
+async function romRun(size) {
+  if (!need()) return 'ยังไม่ได้เชื่อมต่อ';
+  live = false;
+  const STEP = 12;
+  Object.assign(rom, { on: true, stop: false, pct: 0, addr: 0, size, file: '', msg: 'กำลังทดสอบคำสั่งอ่านรอม…' });
+  romUi();
+  try { await exclusive(() => ecu.readRom(0, STEP)); } catch (e) {
+    Object.assign(rom, { on: false, msg: `กล่องนี้ไม่ตอบคำสั่งอ่านรอม (${e.message}) — รุ่นนี้อาจต้องปลดล็อกก่อน` });
+    romUi(); return rom.msg;
+  }
+  const buf = new Uint8Array(size);
+  let miss = 0, failed = false;
+  const t0 = performance.now();
+  log(`เริ่มดูดรอม ${size / 1024} KB`);
+  while (rom.addr < size && !rom.stop && ecu) {
+    const want = Math.min(STEP, size - rom.addr);
+    try {
+      const d = await exclusive(() => ecu.readRom(rom.addr, want));
+      buf.set(d, rom.addr); rom.addr += want; miss = 0;
+    } catch (_) {
+      if (++miss >= 6) {
+        miss = 0;
+        try { await exclusive(() => ecu.wakePing()); } catch (e) { failed = true; break; }
+      }
+    }
+    rom.pct = Math.floor((rom.addr * 100) / size);
+    const sec = (performance.now() - t0) / 1000, left = rom.addr ? sec * (size - rom.addr) / rom.addr : 0;
+    rom.msg = `กำลังอ่าน… ${rom.pct}% (${Math.round(rom.addr / 1024)} / ${size / 1024} KB) · เหลือ ~${Math.ceil(left / 60)} นาที`;
+    if ((rom.addr & 0x3ff) < want) romUi();
+  }
+  rom.on = false;
+  if (rom.addr > 0) {
+    const name = `rom_${(ecmId || 'ecu').replace(/\s+/g, '')}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}${rom.addr < size ? '_partial' : ''}.bin`;
+    const r = await addFile(name, buf.slice(0, rom.addr).buffer, 'rom');
+    rom.file = 'lib:' + r.id;
+    if (rom.addr >= size) rom.pct = 100;
+    rom.msg = (rom.addr >= size ? `สำเร็จ ได้ไฟล์ ${size / 1024} KB`
+      : failed ? `ECU หยุดตอบที่ ${Math.round(rom.addr / 1024)} KB (ไฟล์ไม่สมบูรณ์)`
+      : `หยุดที่ ${Math.round(rom.addr / 1024)} KB (ไฟล์ไม่สมบูรณ์)`) + ` · เก็บเป็น ${name}`;
+  } else rom.msg = failed ? 'ECU หยุดตอบ' : 'ยกเลิก';
+  log('ดูดรอม: ' + rom.msg);
+  romUi(); drawFiles();
+  return rom.msg;
+}
+$('btnRom').addEventListener('click', () => romRun(Number($('romSize').value)));
+$('btnRomStop').addEventListener('click', () => { rom.stop = true; });
+
+// ---------- เกจเรียลไทม์ ----------
+const G = [
+  { k: 'rpm', n: 'รอบเครื่อง', u: 'rpm', d: 0, max: () => +S.rpmMax, hot: (v) => v >= +S.rpmMax * 0.85 },
+  { k: 'ect', n: 'อุณหภูมิเครื่อง', u: '°C', d: 0, max: () => 130, hot: (v) => v >= 105 },
+  { k: 'tps', n: 'ลิ้นเร่ง', u: '%', d: 0, max: () => 100 },
+  { k: 'tpsV', n: 'TPS', u: 'V', d: 2, max: () => 5 },
+  { k: 'batt', n: 'แรงดันไฟ', u: 'V', d: 1, max: () => 16, hot: (v) => v < 11.8 || v > 15.2 },
+  { k: 'map', n: 'MAP', u: 'kPa', d: 0, max: () => 110 },
+  { k: 'iat', n: 'อุณหภูมิอากาศ', u: '°C', d: 0, max: () => 80, hot: (v) => v >= 60 },
+  { k: 'speed', n: 'ความเร็ว', u: 'km/h', d: 0, max: () => 160 },
+  { k: 'inj', n: 'หัวฉีด', u: 'ms', d: 2, max: () => 12 },
+  { k: 'ign', n: 'องศาไฟ', u: '°', d: 1, max: () => 50 },
+];
+let gMode = ls('gMode') || 'd';
+function buildGauges() {
+  $('gDigital').innerHTML = G.map((g) => `<div class="g na" id="g-${g.k}"><div class="h"><span class="n">${g.n}</span><span class="v">--<small>${g.u}</small></span></div><div class="bar"><i></i></div></div>`).join('');
+  const dial = (g, big) => `<div class="dial${big ? ' big' : ''}" id="a-${g.k}"><svg viewBox="0 0 200 120">
+    <path d="M20 110 A80 80 0 0 1 180 110" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round"/>
+    <path class="av" d="M20 110 A80 80 0 0 1 180 110" pathLength="100" fill="none" stroke="var(--ac)" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 100"/>
+    <text x="100" y="98" text-anchor="middle" font-size="${big ? 40 : 34}" font-weight="800" fill="currentColor">--</text></svg>
+    <div class="dn">${g.n} (${g.u})</div></div>`;
+  $('gAnalog').innerHTML = dial(G[0], true) + G.slice(1, 8).map((g) => dial(g)).join('');
+  $('gDigital').hidden = gMode !== 'd';
+  $('gAnalog').hidden = gMode !== 'a';
+  document.querySelectorAll('#gMode button').forEach((b) => b.classList.toggle('on', b.dataset.m === gMode));
+}
+document.querySelectorAll('#gMode button').forEach((b) => b.addEventListener('click', () => { gMode = b.dataset.m; ls('gMode', gMode); buildGauges(); }));
+buildGauges();
+
 function showLive(d) {
-  $('vRpm').textContent = d.rpm;
-  const pct = Math.min(100, (d.rpm / 10000) * 100);
-  const arc = $('rpmArc');
-  arc.style.strokeDasharray = `${pct} 100`;
-  arc.classList.toggle('hot', pct >= 80);
-  $('vTps').textContent = d.tps.toFixed(0);
-  $('vSpeed').textContent = d.speed;
-  $('vEct').textContent = d.ect;
-  $('vIat').textContent = d.iat;
-  $('vMap').textContent = d.map;
-  $('vBatt').textContent = d.batt.toFixed(1);
-  $('liveRaw').textContent = hex(d.raw);
-  $('volts').innerHTML =
-    `<span>TPS ${d.tpsV.toFixed(2)} V</span><span>ECT ${d.ectV.toFixed(2)} V</span>` +
-    `<span>IAT ${d.iatV.toFixed(2)} V</span><span>MAP ${d.mapV.toFixed(2)} V</span>`;
+  for (const g of G) {
+    const v = d[g.k];
+    const has = v != null && !isNaN(v);
+    const pct = has ? Math.max(0, Math.min(100, (v / g.max()) * 100)) : 0;
+    const hot = has && g.hot && g.hot(v);
+    const el = $('g-' + g.k);
+    el.className = 'g' + (has ? '' : ' na') + (hot ? ' hot' : '');
+    el.querySelector('.v').innerHTML = `${has ? Number(v).toFixed(g.d) : '--'}<small>${g.u}</small>`;
+    el.querySelector('.bar i').style.width = pct + '%';
+    const a = $('a-' + g.k);
+    if (a) {
+      a.querySelector('.av').setAttribute('stroke-dasharray', `${pct} 100`);
+      a.querySelector('.av').setAttribute('stroke', hot ? 'var(--red)' : 'var(--ac)');
+      a.querySelector('text').textContent = has ? Number(v).toFixed(g.d) : '--';
+    }
+  }
+  // ส่งค่าสดให้ตารางจูน (ไฮไลต์ช่อง LIVE)
+  const fr = $('tuneFrame');
+  if (fr.getAttribute('src') && fr.contentWindow) {
+    fr.contentWindow.postMessage({ type: 'live', j: { valid: true, d: { rpm: d.rpm, tps: d.tps, map: d.map, ect: d.ect, iat: d.iat, bat: d.batt } } }, location.origin);
+  }
 }
 
 let wakeLock = null;
@@ -115,149 +351,116 @@ function releaseWake() { try { wakeLock?.release(); } catch (_) {} wakeLock = nu
 async function liveLoop() {
   let n = 0, t0 = performance.now(), fails = 0;
   while (live && ecu) {
-    const table = parseInt($('liveTable').value, 10);
     try {
-      const d = await exclusive(() => ecu.readLive(table));
-      fails = 0;
-      showLive(d);
-      if (rec) addRow(d);
-      n++;
+      const d = await exclusive(() => ecu.readLive(parseInt(S.liveTable, 10)));
+      fails = 0; showLive(d); n++;
+      if (rec) rows.push([new Date().toISOString(), d.rpm, d.tps.toFixed(1), d.tpsV.toFixed(2), d.speed, d.ect, d.iat, d.map, d.batt.toFixed(1), hex(d.raw)]);
     } catch (e) {
       if (++fails >= 5) { toast('อ่านค่าไม่ได้: ' + e.message, true); live = false; break; }
     }
     const el = performance.now() - t0;
-    if (el > 1000) { $('rate').textContent = `${(n * 1000 / el).toFixed(1)} ครั้ง/วิ`; n = 0; t0 = performance.now(); }
-    await new Promise((r) => setTimeout(r, parseInt($('pollMs').value, 10)));
+    if (el > 1000) { $('rate').textContent = `${(n * 1000 / el).toFixed(1)} ครั้ง/วิ${rec ? ` · บันทึก ${rows.length} แถว` : ''}`; n = 0; t0 = performance.now(); }
+    await new Promise((r) => setTimeout(r, parseInt(S.pollMs, 10)));
   }
   $('btnLive').textContent = 'เริ่มอ่านค่าสด';
   releaseWake();
 }
 $('btnLive').addEventListener('click', () => {
-  if (!need()) return;
+  if (!live && !need()) return;
   live = !live;
   $('btnLive').textContent = live ? 'หยุด' : 'เริ่มอ่านค่าสด';
   if (live) { keepAwake(); liveLoop(); }
 });
+$('btnRec').addEventListener('click', () => {
+  rec = !rec;
+  $('btnRec').className = 'btn ' + (rec ? 'rec' : 'ghost');
+  $('btnRec').textContent = rec ? '■ หยุดบันทึก' : '● บันทึก';
+  if (rec) { rows.length = 0; if (!live) toast('กด เริ่มอ่านค่าสด ด้วย'); }
+  else if (rows.length) log(`บันทึกค่าสด ${rows.length} แถว`);
+});
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+$('btnCsv').addEventListener('click', () => {
+  if (!rows.length) return toast('ยังไม่มีข้อมูลบันทึก', true);
+  const head = 'time,rpm,tps_pct,tps_v,speed_kmh,ect_c,iat_c,map_kpa,batt_v,raw\n';
+  download(new Blob(['﻿' + head + rows.map((r) => r.join(',')).join('\n')], { type: 'text/csv' }), `log-${stamp()}.csv`);
+});
 
-// ---------- รหัสเสีย ----------
+// ---------- DTC ----------
+function readDtc(past) { return exclusive(() => ecu.readDtc(past)); }
+function clearDtc() { return exclusive(() => ecu.clearDtc()); }
 $('btnDtc').addEventListener('click', async () => {
   if (!need()) return;
   const box = $('dtcList');
-  box.innerHTML = '<p class="muted">กำลังอ่าน…</p>';
+  box.innerHTML = '<p class="empty">กำลังอ่าน…</p>';
   try {
-    const codes = await exclusive(() => ecu.readDtc($('dtcPast').checked));
-    if (!codes.length) { box.innerHTML = '<p class="none">✓ ไม่มีรหัสเสีย</p>'; return; }
-    box.innerHTML = '';
-    for (const c of codes) {
+    const codes = await readDtc($('dtcPast').checked);
+    log(codes.length ? `อ่านรหัสปัญหา: ${codes.join(', ')}` : 'อ่านรหัสปัญหา: ไม่มี');
+    if (!codes.length) { box.innerHTML = '<p class="none">✓ ไม่มีรหัสปัญหา</p>'; return; }
+    box.innerHTML = codes.map((c) => {
       const [m, s] = c.split('-').map(Number);
-      const div = document.createElement('div');
-      div.className = 'dtc';
-      div.innerHTML = `<b>${m}-${s}</b><span></span>`;
-      div.querySelector('span').textContent = dtcDescribe(c);
-      box.appendChild(div);
-    }
+      return `<div class="d"><b>${m}-${s}</b><span>${esc(dtcDescribe(c))}</span></div>`;
+    }).join('');
   } catch (e) {
-    box.innerHTML = '';
-    const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'อ่านไม่สำเร็จ: ' + e.message;
-    box.appendChild(p);
+    box.innerHTML = `<p class="empty">อ่านไม่สำเร็จ: ${esc(e.message)}</p>`;
   }
 });
 $('btnClear').addEventListener('click', async () => {
   if (!need()) return;
-  if (!confirm('ลบรหัสเสียทั้งหมดใน ECU?')) return;
+  if (!confirm('ล้างรหัสปัญหาทั้งหมดใน ECU?')) return;
   try {
-    const ok = await exclusive(() => ecu.clearDtc());
-    toast(ok ? 'ลบรหัสเสียแล้ว' : 'ECU ไม่ยืนยันการลบ', !ok);
+    const ok = await clearDtc();
+    toast(ok ? 'ล้างรหัสแล้ว' : 'ECU ไม่ยืนยันการล้าง', !ok);
+    log(ok ? 'ล้างรหัสปัญหา' : 'ล้างรหัสปัญหา: ECU ไม่ยืนยัน');
     if (ok) $('btnDtc').click();
   } catch (e) { toast(e.message, true); }
 });
 
-// ---------- บันทึก ----------
-function addRow(d) {
-  rows.push([new Date().toISOString(), d.rpm, d.tps.toFixed(1), d.speed, d.ect, d.iat, d.map, d.batt.toFixed(1), hex(d.raw)]);
-  $('recInfo').textContent = `${rows.length} แถว`;
-  if (rows.length % 5 === 0) drawChart();
-}
-$('btnRec').addEventListener('click', () => {
-  rec = !rec;
-  $('btnRec').textContent = rec ? 'หยุดบันทึก' : 'เริ่มบันทึก';
-  if (rec && !live) toast('กด เริ่มอ่านค่าสด ที่หน้าปัดด้วย');
-});
-$('btnRecClear').addEventListener('click', () => { rows.length = 0; $('recInfo').textContent = '0 แถว'; drawChart(); });
-function download(name, text) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-$('btnCsv').addEventListener('click', () => {
-  if (!rows.length) return toast('ยังไม่มีข้อมูล', true);
-  const head = 'time,rpm,tps_pct,speed_kmh,ect_c,iat_c,map_kpa,batt_v,raw\n';
-  download(`log-${stamp()}.csv`, head + rows.map((r) => r.join(',')).join('\n'));
-});
-function drawChart() {
-  const c = $('chart'), g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
-  const data = rows.slice(-300);
-  if (data.length < 2) return;
-  const plot = (idx, max, color) => {
-    g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
-    data.forEach((r, i) => {
-      const x = (i / (data.length - 1)) * c.width;
-      const y = c.height - (Number(r[idx]) / max) * (c.height - 10) - 5;
-      i ? g.lineTo(x, y) : g.moveTo(x, y);
-    });
-    g.stroke();
-  };
-  plot(1, 10000, '#22c4ff');
-  plot(2, 100, '#ffcf5a');
-  g.fillStyle = '#22c4ff'; g.fillText('RPM', 6, 14);
-  g.fillStyle = '#ffcf5a'; g.fillText('TPS %', 46, 14);
-}
-
 // ---------- เครื่องมือ ----------
 $('btnId').addEventListener('click', async () => {
   if (!need()) return;
-  try { $('ecmId').textContent = await exclusive(() => ecu.readEcmId()); } catch (e) { toast(e.message, true); }
+  try { ecmId = await exclusive(() => ecu.readEcmId()); showEcm(); } catch (e) { toast(e.message, true); }
 });
 $('btnRaw').addEventListener('click', async () => {
   if (!need()) return;
   const bytes = $('rawIn').value.trim().split(/[\s,]+/).filter(Boolean).map((x) => parseInt(x, 16));
   if (bytes.length < 2 || bytes.some((b) => isNaN(b) || b < 0 || b > 255)) return toast('ใส่ hex อย่างน้อย 2 ไบต์', true);
-  // กันคำสั่งเขียน/แฟลช — เปิดใช้เมื่อยืนยันโปรโตคอลแล้วเท่านั้น
-  if (bytes[0] !== 0x72 && bytes[0] !== 0xfe) return toast('คอนโซลอนุญาตเฉพาะคำสั่งอ่าน (72 / FE)', true);
-  try { await exclusive(() => ecu.raw(bytes)); } catch (e) { logLine('ER', e.message); }
+  if (bytes[0] !== 0x72 && bytes[0] !== 0xfe) return toast('คอนโซลส่งได้เฉพาะคำสั่งอ่าน (72 / FE)', true);
+  try { await exclusive(() => ecu.raw(bytes)); } catch (e) { conLine('ER', e.message); }
 });
 $('btnScan').addEventListener('click', async () => {
   if (!need()) return;
-  if (live) { live = false; }
-  scanResult = [];
-  const btn = $('btnScan');
-  btn.disabled = true;
-  for (let t = 0; t <= 0xff; t++) {
+  live = false; scanResult = [];
+  const btn = $('btnScan'); btn.disabled = true;
+  for (let t = 0; t <= 0xff && ecu; t++) {
     btn.textContent = `สแกน 0x${t.toString(16).padStart(2, '0')}…`;
     try {
       const d = await exclusive(() => ecu.readTable(t));
       scanResult.push(`0x${t.toString(16).padStart(2, '0')},${d.length},${hex(d)}`);
-    } catch (_) { /* ตารางที่ไม่ตอบ ข้ามไป */ }
+    } catch (_) {}
   }
-  btn.disabled = false;
-  btn.textContent = 'สแกนตาราง 0x00–0xFF';
+  btn.disabled = false; btn.textContent = 'สแกนตาราง 0x00–0xFF';
   toast(`พบ ${scanResult.length} ตาราง`);
+  log(`สแกนตาราง พบ ${scanResult.length} ตาราง`);
 });
 $('btnScanSave').addEventListener('click', () => {
   if (!scanResult.length) return toast('ยังไม่ได้สแกน', true);
-  download(`tables-${stamp()}.csv`, 'table,len,data\n' + scanResult.join('\n'));
+  download(new Blob(['table,len,data\n' + scanResult.join('\n')], { type: 'text/csv' }), `tables-${stamp()}.csv`);
 });
 
-// จำค่าตั้ง
-for (const id of ['liveTable', 'pollMs']) {
-  const el = $(id);
-  try { const v = localStorage.getItem(id); if (v) el.value = v; } catch (_) {}
-  el.addEventListener('change', () => { try { localStorage.setItem(id, el.value); } catch (_) {} });
-}
+// ---------- ให้หน้าตารางจูน (iframe) เรียกใช้ ----------
+window.KAPP = {
+  readDtc: (past) => (ecu ? readDtc(past) : Promise.reject(new Error('ยังไม่ได้เชื่อมต่อ ECU'))),
+  clearDtc: () => (ecu ? clearDtc() : Promise.reject(new Error('ยังไม่ได้เชื่อมต่อ ECU'))),
+  romStart: (size) => { if (!ecu) return 'ยังไม่ได้เชื่อมต่อ ECU (หน้าหลัก)'; if (rom.on) return 'กำลังดูดรอมอยู่'; romRun(size); return 'เริ่มดูดรอม…'; },
+  romStop: () => { rom.stop = true; },
+  romState: () => ({ ...rom }),
+  refreshFiles: () => drawFiles(),
+};
 
-// Service worker สำหรับติดตั้งเป็นแอป / ใช้ออฟไลน์
+// ---------- เริ่ม ----------
+drawHistory();
+setConn('idle');
+romUi();
+const startPage = location.hash.slice(1);
+if (startPage && $('p-' + startPage)) go(startPage);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

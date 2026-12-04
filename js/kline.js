@@ -134,6 +134,48 @@ export class HondaKLine {
   async raw(bytes) {
     return this.command(bytes);
   }
+
+  // เฟรมแบบหัวหลายไบต์ (เหมือน xfer ในเกจ): [mtype...][len][data...][cs]
+  async xfer(mtype, data, timeoutMs = 350) {
+    const ml = mtype.length;
+    const f = [...mtype, ml + data.length + 2, ...data];
+    f.push(checksum(f));
+    await this.sendFrame(f);
+    const head = await this.port.read(ml + 1, timeoutMs);
+    if (head.length < ml + 1) throw new Error('ECU ไม่ตอบ');
+    const want = head[ml];
+    if (want < ml + 2 || want > 90) { this.log('RX', head); throw new Error('ยาวผิดปกติ'); }
+    const rest = await this.port.read(want - head.length, timeoutMs);
+    const r = head.concat(rest);
+    this.lastFrame = r;
+    this.log('RX', r);
+    if (r.length < want) throw new Error('ข้อมูลมาไม่ครบ');
+    if (checksum(r.slice(0, -1)) !== r[r.length - 1]) throw new Error('checksum ผิด');
+    const ok = ml === 3 ? (r[0] === (mtype[0] | 0x10) && r[1] === (mtype[1] | 0x10))
+      : ml === 1 ? ((r[0] & 0x0f) === (mtype[0] & 0x0f))
+      : (r[0] === mtype[0] && r[1] === mtype[1]);
+    if (!ok) throw new Error('ตอบคนละคำสั่ง');
+    return { frame: r, data: r.slice(ml + 1, -1) };
+  }
+
+  // อ่านหน่วยความจำโปรแกรมของกล่อง (อ่านอย่างเดียว ไม่เขียน)
+  // ที่อยู่ส่งเป็น 3 ไบต์: สูง(23..16), ต่ำ(7..0), กลาง(15..8)
+  async readRom(addr, count) {
+    const { data } = await this.xfer([0x82, 0x82, 0x00],
+      [(addr >> 16) & 0xff, addr & 0xff, (addr >> 8) & 0xff, count]);
+    if (data.length < count) throw new Error('ข้อมูลสั้น');
+    return data.slice(0, count);
+  }
+
+  // ปลุกใหม่ + ping FE โดยไม่ init ตาราง (ใช้ตอนดูดรอมแล้ว ECU เงียบ)
+  async wakePing() {
+    await this.port.setBreak(false); await sleep(300);
+    await this.port.setBreak(true); await sleep(70);
+    await this.port.setBreak(false); await sleep(130);
+    await this.port.purge();
+    await this.xfer([0xfe], [0x72], 300);
+    return true;
+  }
 }
 
 export const DTC_TEXT = {
@@ -167,6 +209,18 @@ export class SimPort {
   reply(data) { const f = buildFrame([0x02, 0x00, ...data]); setTimeout(() => this.rx.push(...f), 15); }
   async write(f) {
     this.rx.push(...f); // echo
+    if (f[0] === 0x82) { // อ่านรอม: ข้อมูลจำลองตามที่อยู่
+      const addr = (f[4] << 16) | (f[6] << 8) | f[5], n = f[7];
+      const d = Array.from({ length: n }, (_, i) => ((addr + i) * 31 + ((addr + i) >> 8)) & 0xff);
+      const r = [0x92, 0x92, 0x00, n + 5, ...d]; r.push(checksum(r));
+      setTimeout(() => this.rx.push(...r), 1);
+      return;
+    }
+    if (f[0] === 0xfe && f.length === 4 && f[2] === 0x72) { // ping
+      const r = [0x0e, 0x03]; r.push(checksum(r));
+      setTimeout(() => this.rx.push(...r), 5);
+      return;
+    }
     if (f[0] === 0xfe) return;
     const cmd = f[2], arg = f[3];
     if (cmd === 0x00) return this.reply([0x00]);
