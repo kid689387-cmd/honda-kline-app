@@ -145,6 +145,13 @@ table.map.fit tbody th{width:40px;font-size:11px;padding:3px 2px}
 table.map td.s{outline:2px solid var(--pink);outline-offset:-3px}
 table.map td.c::after{content:"";position:absolute;right:2px;top:2px;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #000}
 table.map td.live{box-shadow:0 0 0 3px #fff inset}
+.trt{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:#070c16;border:1px solid var(--ln);padding:7px 10px;margin-bottom:6px;border-radius:4px}
+.trt .rv{display:flex;flex-direction:column;line-height:1.1;min-width:52px}
+.trt .rv b{font:800 17px/1 ui-monospace,monospace;color:var(--tx);font-variant-numeric:tabular-nums}
+.trt .rv small{font-size:10px;color:var(--dim);letter-spacing:.04em}
+.trt .rv.rpm b{color:var(--neon);font-size:20px}
+.trt .pt{margin-left:auto;font-size:12px;color:var(--warn);text-align:right}
+.trt.demo{border-color:var(--warn)}
 
 /* embedded in the K-Line app (iframe): no gauge header / nav */
 body{padding-bottom:16px}
@@ -194,9 +201,10 @@ body{padding-bottom:16px}
     <button class="g" id="tAll">ทั้งหมด</button><button class="g" id="tNone">ล้าง</button>
     <button class="g" id="tCopy">COPY</button><button class="g" id="tPaste" disabled>PASTE</button>
     <button class="g" id="tUndo" disabled>↶</button><button class="g" id="tOrig">ค่าเดิม</button>
-    <button class="on" id="tFit">ทั้งตาราง</button><button class="g" id="t3dB" style="color:var(--pink)">3D</button><button class="g" id="tLive">● LIVE</button>
+    <button class="on" id="tFit">ทั้งตาราง</button><button class="g" id="t3dB" style="color:var(--pink)">3D</button><button class="g" id="tLive">● เรียลไทม์</button><button class="g" id="tDemo">▶ สาธิต</button>
    </div>
    <div class="tinfo"><span id="tMeta"></span><span><span class="s" id="tSel"></span> <span id="tLiveI"></span></span></div>
+   <div id="tRt" class="trt" style="display:none"></div>
    <div class="mapwrap" id="tWrap"><table class="map" id="tMap"></table></div>
    <div class="tinfo"><span>แตะ = เลือก/ยกเลิก · กดค้างแล้วลาก = เลือกหลายช่อง · แตะหัวแถว/คอลัมน์ = ทั้งแถว/คอลัมน์ · ● = แก้จากค่าเดิม</span>
     <span>LIVE แกน X <select id="tLx"></select> แกน Y <select id="tLy"></select></span></div>

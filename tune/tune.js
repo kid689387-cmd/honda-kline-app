@@ -182,16 +182,42 @@ $('tPaste').onclick=function(){var o=T.cur;if(!T.clip||!T.sel.size){$('tMsg').te
  var r0=1e9,c0=1e9;T.sel.forEach(function(i){r0=Math.min(r0,i/o.cols|0);c0=Math.min(c0,i%o.cols)});snap(o);
  T.clip.forEach(function(row,dr){row.forEach(function(v,dc){var r=r0+dr,c=c0+dc;if(v!=null&&r<o.rows&&c<o.cols)setCell(o,r*o.cols+c,v)})});drawMap()};
 $('tFit').onclick=function(){T.fit=!T.fit;this.className=T.fit?'on':'g';drawMap()};
-$('tLive').onclick=function(){T.live=!T.live;this.className=T.live?'on':'g';liveCell()};$('tLive').className='on';
+$('tLive').onclick=function(){T.live=!T.live;this.className=T.live?'on':'g';
+ if(T.live){if(demoOn)setDemo(false);if(parent&&parent.KAPP&&parent.KAPP.liveFeed)parent.KAPP.liveFeed(true)}
+ else{if(parent&&parent.KAPP&&parent.KAPP.liveFeed)parent.KAPP.liveFeed(false)}
+ liveCell()};$('tLive').className='g';T.live=false;
 // ---- live cell (nearest axis point to the engine's current values)
 var tLast=null;
 function tuneLive(j){tLast=j;if(tab=='tune'&&T.cur&&T.cur.k=='table')liveCell()}
+var RTK=[['rpm','รอบ','rpm',0],['tps','TPS','%',1],['map','MAP','kPa',0],['afr','AFR','',2],['ect','น้ำ','°C',0],['iat','อากาศ','°C',0],['inj','หัวฉีด','ms',2],['ign','ไฟ','°',1]];
+function rtPanel(j){var el=$('tRt');if(!el)return;
+ if(!j||!j.valid){el.style.display='none';return}
+ el.style.display='flex';el.classList.toggle('demo',demoOn);
+ var h=RTK.map(function(k){var v=j.d[k[0]];return v==null||isNaN(v)?'':'<span class="rv '+k[0]+'"><b>'+fmt(v,k[3])+'</b><small>'+k[1]+(k[2]?' '+k[2]:'')+'</small></span>'}).join('');
+ el.innerHTML=h+'<span class="pt" id="tRtPt"></span>'}
 function liveCell(){document.querySelectorAll('#tMap td.live').forEach(function(t){t.classList.remove('live')});
- var o=T.cur,j=tLast;if(!T.live||!o||o.k!='table'||!j||!j.valid){$('tLiveI').textContent='';return}
+ var o=T.cur,j=tLast;if(!T.live||!o||o.k!='table'||!j||!j.valid){$('tLiveI').textContent='';rtPanel(null);return}
+ rtPanel(j);
  var c=T.lx&&j.d[T.lx]!=null?near(o.x,j.d[T.lx]):(o.cols==1?0:-1),r=T.ly&&j.d[T.ly]!=null?near(o.y,j.d[T.ly]):(o.rows==1?0:-1);
  var dk=function(k){return k=='rpm'||k=='map'||k=='ect'?0:1};
  $('tLiveI').textContent='LIVE: '+[T.lx,T.ly].filter(Boolean).map(function(k){return k.toUpperCase()+' '+fmt(j.d[k],dk(k))}).join(' · ');
- if(r<0||c<0)return;var td=document.querySelector('#tMap td[data-i="'+(r*o.cols+c)+'"]');if(td)td.classList.add('live')}
+ if(r<0||c<0)return;var td=document.querySelector('#tMap td[data-i="'+(r*o.cols+c)+'"]');if(td){td.classList.add('live');
+  var cv=cellVal(o,r,c),pt=$('tRtPt');if(pt)pt.textContent='จุดวิ่ง: '+axFmt(o.y[r],o.ax.y)+' × '+axFmt(o.x[c],o.ax.x)+' = '+fmt(cv,o.ax.z.dec)}}
+
+// ---- โหมดสาธิต: จำลองจุดวิ่งเพื่อดูการทำงานโดยไม่ต้องต่อ ECU
+var demoOn=false,demoT=null,demoP=0;
+function demoStep(){demoP+=0.045;
+ var rpm=Math.round(1500+6500*(0.5+0.5*Math.sin(demoP))+400*Math.sin(demoP*3.3));
+ var tps=Math.max(0,Math.min(100,Math.round(50+52*Math.sin(demoP*0.7+1))));
+ var load=tps, map=Math.round(25+70*tps/100), afr=+(13+1.6*Math.sin(demoP*1.3)).toFixed(2);
+ var ect=Math.round(70+25*(0.5+0.5*Math.sin(demoP*0.15))), iat=Math.round(32+6*Math.sin(demoP*0.2));
+ var inj=+(2.2+5*tps/100).toFixed(2), ign=+(10+rpm/450).toFixed(1);
+ tuneLive({valid:true,d:{rpm:rpm,tps:tps,load:load,map:map,afr:afr,ect:ect,iat:iat,inj:inj,ign:ign}})}
+function setDemo(on){demoOn=on;$('tDemo').className=on?'on':'g';$('tDemo').textContent=on?'■ หยุดสาธิต':'▶ สาธิต';
+ if(on){if(!T.live){T.live=true;$('tLive').className='on'}if(parent&&parent.KAPP&&parent.KAPP.liveFeed)parent.KAPP.liveFeed(false);
+  clearInterval(demoT);demoT=setInterval(demoStep,120);demoStep()}
+ else{clearInterval(demoT);demoT=null;tLast=null;liveCell()}}
+$('tDemo').onclick=function(){setDemo(!demoOn)};
 // ---- constants / flags / patches
 function hexBytes(s){var r=[];s=s.replace(/\s+/g,'');for(var i=0;i+1<s.length;i+=2)r.push(parseInt(s.substr(i,2),16));return r}
 function patchState(o){var on=true,off=true;o.en.forEach(function(p){var pd=hexBytes(p.patch),bd=hexBytes(p.base);

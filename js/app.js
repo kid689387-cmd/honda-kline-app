@@ -44,6 +44,7 @@ function go(p) {
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.p === navP || (b.dataset.p === 'more' && !mainTabs.includes(navP))));
   $('pageName').textContent = $('p-' + p).dataset.name;
   window.scrollTo(0, 0);
+  if (p !== 'tune') tuneFeed = false;
   if (p === 'tune' && !$('tuneFrame').getAttribute('src')) $('tuneFrame').src = 'tune/index.html';
   if (p === 'files') drawFiles();
   if (p === 'history') drawHistory();
@@ -123,7 +124,7 @@ async function connect() {
   }
 }
 async function cleanup(sub) {
-  live = false; rom.stop = true;
+  live = false; rom.stop = true; tuneFeed = false;
   liveBtns();
   if (port) { try { await port.close(); } catch (_) {} }
   port = null; ecu = null; ecmId = '';
@@ -453,7 +454,23 @@ $('btnScanSave').addEventListener('click', () => {
 });
 
 // ---------- ให้หน้าตารางจูน (iframe) เรียกใช้ ----------
+let tuneFeed = false;
+async function tuneFeedLoop() {
+  while (tuneFeed && ecu) {
+    try {
+      const d = await exclusive(() => ecu.readLive(parseInt(S.liveTable, 10)));
+      const fr = $('tuneFrame');
+      if (fr.contentWindow) fr.contentWindow.postMessage({ type: 'live', j: { valid: true, d: { rpm: d.rpm, tps: d.tps, load: d.tps, map: d.map, afr: null, ect: d.ect, iat: d.iat, inj: d.inj, ign: d.ign, batt: d.batt } } }, location.origin);
+    } catch (_) {}
+    await new Promise((r) => setTimeout(r, parseInt(S.pollMs, 10)));
+  }
+}
+
 window.KAPP = {
+  liveFeed: (on) => {
+    if (on) { if (!ecu) { toast('เปิดเรียลไทม์ไม่ได้: ยังไม่ได้เชื่อมต่อ ECU', true); return; } if (!tuneFeed) { tuneFeed = true; keepAwake(); tuneFeedLoop(); } }
+    else { tuneFeed = false; }
+  },
   readDtc: (past) => (ecu ? readDtc(past) : Promise.reject(new Error('ยังไม่ได้เชื่อมต่อ ECU'))),
   clearDtc: () => (ecu ? clearDtc() : Promise.reject(new Error('ยังไม่ได้เชื่อมต่อ ECU'))),
   romStart: (size) => { if (!ecu) return 'ยังไม่ได้เชื่อมต่อ ECU (หน้าหลัก)'; if (rom.on) return 'กำลังดูดรอมอยู่'; romRun(size); return 'เริ่มดูดรอม…'; },
