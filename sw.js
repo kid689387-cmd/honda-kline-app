@@ -1,5 +1,5 @@
 // เก็บไฟล์แอปไว้ใช้ออฟไลน์ (เปลี่ยนเลขเวอร์ชันทุกครั้งที่แก้ไฟล์)
-const CACHE = 'watshop-kline-v4';
+const CACHE = 'watshop-kline-v5';
 const FILES = ['./', 'index.html', 'style.css', 'js/app.js', 'js/ftdi.js', 'js/kline.js', 'js/lib.js', 'js/tune-shim.js', 'tune/index.html', 'tune/tune.js', 'tune/tune2.js', 'tune/tune3.js', 'tune/tune4.js', 'tune/tune5.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/logo.png'];
 

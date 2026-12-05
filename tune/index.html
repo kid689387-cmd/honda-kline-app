@@ -136,8 +136,12 @@ table.map thead th{top:0}
 table.map tbody th{left:0;color:var(--tx);text-align:right}
 table.map thead th:first-child{left:0;z-index:3;color:var(--dim);font-weight:400}
 table.map td{padding:7px 6px;text-align:center;color:#05080e;min-width:52px;border:1px solid rgba(0,0,0,.25);position:relative}
-table.map.fit td{padding:4px 2px;min-width:34px;font-size:11px}
-table.map.fit th{padding:4px 2px;font-size:11px}
+/* ทั้งตาราง: กางเต็มความกว้างจอ เห็นครบทุกช่องไม่ต้องเลื่อนซ้ายขวา */
+table.map.fit{width:100%;table-layout:fixed}
+table.map.fit td,table.map.fit th{min-width:0;width:auto;padding:3px 1px;font-size:11px;overflow:hidden;text-overflow:clip;line-height:1.5}
+table.map.fit thead th:first-child{width:40px}
+table.map.fit tbody th{width:40px;font-size:11px;padding:3px 2px}
+@media (max-width:560px){table.map.fit td,table.map.fit th{font-size:9px;padding:2px 0;line-height:1.35}table.map.fit thead th:first-child,table.map.fit tbody th{width:32px}}
 table.map td.s{outline:2px solid var(--pink);outline-offset:-3px}
 table.map td.c::after{content:"";position:absolute;right:2px;top:2px;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #000}
 table.map td.live{box-shadow:0 0 0 3px #fff inset}
@@ -190,7 +194,7 @@ body{padding-bottom:16px}
     <button class="g" id="tAll">ทั้งหมด</button><button class="g" id="tNone">ล้าง</button>
     <button class="g" id="tCopy">COPY</button><button class="g" id="tPaste" disabled>PASTE</button>
     <button class="g" id="tUndo" disabled>↶</button><button class="g" id="tOrig">ค่าเดิม</button>
-    <button class="g" id="tFit">FIT</button><button class="g" id="t3dB" style="color:var(--pink)">3D</button><button class="g" id="tLive">● LIVE</button>
+    <button class="on" id="tFit">ทั้งตาราง</button><button class="g" id="t3dB" style="color:var(--pink)">3D</button><button class="g" id="tLive">● LIVE</button>
    </div>
    <div class="tinfo"><span id="tMeta"></span><span><span class="s" id="tSel"></span> <span id="tLiveI"></span></span></div>
    <div class="mapwrap" id="tWrap"><table class="map" id="tMap"></table></div>

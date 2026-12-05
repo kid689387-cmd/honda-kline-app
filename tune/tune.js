@@ -1,6 +1,6 @@
 // Tune editor (XDF + BIN). Copied from web/index.html (the gauge page) so the
 // app can tune offline. Keep both in step when fixing the editor.
-var T={bin:null,orig:null,binName:'',xdf:null,xdfName:'',objs:[],cur:null,idx:-1,sel:new Set(),undo:[],clip:null,live:true,fit:false,lx:'',ly:''};
+var T={bin:null,orig:null,binName:'',xdf:null,xdfName:'',objs:[],cur:null,idx:-1,sel:new Set(),undo:[],clip:null,live:true,fit:true,lx:'',ly:''};
 function num(s,d){if(s==null||s==='')return d;s=String(s).trim();var v=/^0x/i.test(s)?parseInt(s,16):parseFloat(s);return isNaN(v)?d:v}
 function txt(el,sel){var e=el.querySelector(sel);return e?e.textContent.trim():''}
 // equation "X*0.01+5" -> function. Only arithmetic is allowed.
@@ -114,7 +114,7 @@ function openObj(i){if(i<0||i>=T.xdf.objs.length)return;T.idx=i;var o=T.cur=T.xd
   T.lx=guessKey(o.ax.x,o.title.split(/vs/i)[0])||guessKey(o.ax.x);T.ly=guessKey(o.ax.y,(o.title.split(/vs/i)[1]||''))||guessKey(o.ax.y);
   if(T.lx==T.ly&&T.lx){T.ly=''}
   var op=LIVEK.map(function(k){return '<option value="'+k[0]+'">'+k[1]+'</option>'}).join('');$('tLx').innerHTML=op;$('tLy').innerHTML=op;$('tLx').value=T.lx;$('tLy').value=T.ly;
-  drawMap()}
+  $('tFit').className=T.fit?'on':'g';drawMap()}
  else{$('tTblTools').style.display='none';$('tOne').style.display='';drawOne()}
  $('tMsg').textContent=o.desc||''}
 $('tLx').onchange=function(){T.lx=this.value;liveCell()};$('tLy').onchange=function(){T.ly=this.value;liveCell()};
