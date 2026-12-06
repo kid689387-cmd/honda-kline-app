@@ -107,6 +107,23 @@ function changed(){if(!T.bin)return false;for(var i=0;i<T.bin.length;i++)if(T.bi
 // ---- open an object
 function guessKey(a,title){var s=((a&&a.units)||'')+' '+(title||'');return /rpm|rev|engine ?speed|รอบ/i.test(s)?'rpm':/tps|throttle|ลิ้น|th[\s_]?ang/i.test(s)?'tps':/map|press|kpa|boost/i.test(s)?'map':/ect|coolant|water|temp/i.test(s)?'ect':''}
 var LIVEK=[['','—'],['rpm','รอบ'],['tps','TPS'],['map','MAP'],['ect','อุณหภูมิ']];
+// ---- โหมดดู/ล็อก (กันแก้พลาด) ----
+var MODE=(function(){try{return localStorage.getItem('tmode')||'edit'}catch(e){return'edit'}})();
+function setPin(v){try{if(v==null)localStorage.removeItem('tpin');else localStorage.setItem('tpin',v)}catch(e){}}
+function getPin(){try{return localStorage.getItem('tpin')||''}catch(e){return''}}
+function canEdit(){return MODE==='edit'}
+function viewMsg(){$('tMsg').textContent=MODE==='locked'?'ถูกล็อกอยู่ — กดปุ่ม 🔒 แล้วใส่ PIN เพื่อปลดล็อก':'โหมดดูอย่างเดียว — กดปุ่ม 👁 ดู เพื่อสลับกลับไปแก้ไข';return false}
+function applyMode(){try{localStorage.setItem('tmode',MODE)}catch(e){}
+ document.body.classList.toggle('ro',MODE!=='edit');
+ var vb=$('tView'),lb=$('tLock'),bd=$('tModeBadge');
+ if(vb)vb.className=MODE==='view'?'on':'g';
+ if(lb)lb.className=MODE==='locked'?'on':'g';
+ if(bd){if(MODE==='edit'){bd.style.display='none'}else{bd.style.display='flex';bd.className=MODE==='locked'?'lock':'';
+  bd.textContent=MODE==='locked'?'🔒 ล็อกอยู่ — แก้ไขไม่ได้ (ดู 2D/3D/เรียลไทม์ได้)':'👁 โหมดดูอย่างเดียว — แก้ไขไม่ได้'}}}
+function toggleView(){if(MODE==='locked'){viewMsg();return}MODE=(MODE==='view'?'edit':'view');applyMode()}
+function toggleLock(){
+ if(MODE==='locked'){var p=prompt('ใส่ PIN เพื่อปลดล็อก');if(p==null)return;if(p===getPin()){MODE='edit';applyMode();$('tMsg').textContent='ปลดล็อกแล้ว'}else alert('PIN ไม่ถูกต้อง')}
+ else{var a=prompt('ตั้ง PIN สำหรับล็อก (ตัวเลข 4-6 หลัก)');if(a==null)return;a=(a||'').trim();if(!/^[0-9]{4,6}$/.test(a)){alert('PIN ต้องเป็นตัวเลข 4-6 หลัก');return}var b=prompt('ยืนยัน PIN อีกครั้ง');if(b!==a){alert('PIN ไม่ตรงกัน');return}setPin(a);MODE='locked';applyMode();$('tMsg').textContent='ล็อกแล้ว'}}
 function openObj(i){if(i<0||i>=T.xdf.objs.length)return;T.idx=i;var o=T.cur=T.xdf.objs[i];T.sel.clear();tTrail=[];liveRC=null;
  $('tTitle').textContent=o.title+'  '+(i+1)+'/'+T.xdf.objs.length;
  if(o.k=='table'){$('tTblTools').style.display='';$('tOne').style.display='none';
@@ -157,7 +174,7 @@ $('tNone').onclick=function(){T.sel.clear();paintSel()};
 function snap(o){var z=o.ax.z.e,a=elAddr(z,0,0),b=elAddr(z,o.rows-1,o.cols-1)+z.bits/8,lo=Math.min(a,b),hi=Math.max(a,b,lo+o.rows*o.cols*z.bits/8);
  hi=Math.min(hi,T.bin.length);T.undo.push({lo:lo,d:T.bin.slice(lo,hi)});if(T.undo.length>40)T.undo.shift()}
 function setCell(o,i,v){var z=o.ax.z;wrRaw(T.bin,elAddr(z.e,i/o.cols|0,i%o.cols),z.e,toRaw(z.f,z.e,v))}
-document.querySelectorAll('[data-op]').forEach(function(b){b.onclick=function(){var o=T.cur,op=b.dataset.op,st=parseFloat($('tStep').value);
+document.querySelectorAll('[data-op]').forEach(function(b){b.onclick=function(){if(!canEdit())return viewMsg();var o=T.cur,op=b.dataset.op,st=parseFloat($('tStep').value);
  if(!T.sel.size){$('tMsg').textContent='เลือกช่องก่อน';return}if(isNaN(st)){$('tMsg').textContent='ใส่ตัวเลขในช่องสีเหลือง';return}
  var ids=[...T.sel];snap(o);
  if(op=='interp'){interp(o,ids)}
@@ -172,13 +189,13 @@ function interp(o,ids){var rows={},cols={};ids.forEach(function(i){var r=i/o.col
  else Object.keys(cols).forEach(function(c){c=+c;var rs=cols[c].sort(function(a,b){return a-b}),a=rs[0],b=rs[rs.length-1];if(a==b)return;
   var va=cellVal(o,a,c),vb=cellVal(o,b,c);rs.forEach(function(r){setCell(o,r*o.cols+c,va+(vb-va)*(r-a)/(b-a))})})}
 $('tUndo').onclick=function(){var u=T.undo.pop();if(!u)return;T.bin.set(u.d,u.lo);drawMap()};
-$('tOrig').onclick=function(){var o=T.cur;if(!T.sel.size){$('tMsg').textContent='เลือกช่องที่จะคืนค่าเดิม';return}snap(o);
+$('tOrig').onclick=function(){if(!canEdit())return viewMsg();var o=T.cur;if(!T.sel.size){$('tMsg').textContent='เลือกช่องที่จะคืนค่าเดิม';return}snap(o);
  T.sel.forEach(function(i){var z=o.ax.z,a=elAddr(z.e,i/o.cols|0,i%o.cols);for(var q=0;q<z.e.bits/8;q++)T.bin[a+q]=T.orig[a+q]});drawMap()};
 $('tCopy').onclick=function(){var o=T.cur;if(!T.sel.size)return;var ids=[...T.sel],r0=1e9,c0=1e9,r1=-1,c1=-1;
  ids.forEach(function(i){var r=i/o.cols|0,c=i%o.cols;r0=Math.min(r0,r);r1=Math.max(r1,r);c0=Math.min(c0,c);c1=Math.max(c1,c)});
  var v=[];for(var r=r0;r<=r1;r++){var row=[];for(var c=c0;c<=c1;c++)row.push(T.sel.has(r*o.cols+c)?cellVal(o,r,c):null);v.push(row)}
  T.clip=v;$('tMsg').textContent='คัดลอก '+ids.length+' ช่อง';selInfo()};
-$('tPaste').onclick=function(){var o=T.cur;if(!T.clip||!T.sel.size){$('tMsg').textContent='เลือกช่องมุมซ้ายบนที่จะวาง';return}
+$('tPaste').onclick=function(){if(!canEdit())return viewMsg();var o=T.cur;if(!T.clip||!T.sel.size){$('tMsg').textContent='เลือกช่องมุมซ้ายบนที่จะวาง';return}
  var r0=1e9,c0=1e9;T.sel.forEach(function(i){r0=Math.min(r0,i/o.cols|0);c0=Math.min(c0,i%o.cols)});snap(o);
  T.clip.forEach(function(row,dr){row.forEach(function(v,dc){var r=r0+dr,c=c0+dc;if(v!=null&&r<o.rows&&c<o.cols)setCell(o,r*o.cols+c,v)})});drawMap()};
 $('tFit').onclick=function(){T.fit=!T.fit;this.className=T.fit?'on':'g';drawMap()};
@@ -240,9 +257,9 @@ function drawOne(){var o=T.cur,h='<h3>'+esc(o.title)+'</h3>';
    o.en.map(function(p){return '<div class="msg">0x'+p.addr.toString(16).toUpperCase()+' · '+p.size+' ไบต์</div>'}).join('')}
  $('tOne').innerHTML=h;
  if($('oSet'))$('oSet').onclick=function(){var v=parseFloat($('oV').value);if(isNaN(v))return;T.undo.push({lo:o.e.addr,d:T.bin.slice(o.e.addr,o.e.addr+o.e.bits/8)});wrRaw(T.bin,o.e.addr,o.e,toRaw(o.f,o.e,v));drawOne()};
- if($('oFlag'))$('oFlag').onclick=function(){T.undo.push({lo:o.e.addr,d:T.bin.slice(o.e.addr,o.e.addr+o.e.bits/8)});var r=rdRaw(T.bin,o.e.addr,o.e);wrRaw(T.bin,o.e.addr,Object.assign({},o.e,{signed:false}),r^o.mask);drawOne()};
+ if($('oFlag'))$('oFlag').onclick=function(){if(!canEdit())return viewMsg();T.undo.push({lo:o.e.addr,d:T.bin.slice(o.e.addr,o.e.addr+o.e.bits/8)});var r=rdRaw(T.bin,o.e.addr,o.e);wrRaw(T.bin,o.e.addr,Object.assign({},o.e,{signed:false}),r^o.mask);drawOne()};
  function ap(key){o.en.forEach(function(p){var d=hexBytes(p[key]);if(!d.length)return;T.undo.push({lo:p.addr,d:T.bin.slice(p.addr,p.addr+d.length)});d.forEach(function(v,i){T.bin[p.addr+i]=v})});drawOne()}
- if($('oPon'))$('oPon').onclick=function(){ap('patch')};if($('oPoff'))$('oPoff').onclick=function(){if(!o.en.some(function(p){return p.base})){alert('XDF ไม่มีข้อมูลค่าเดิมของแพตช์นี้');return}ap('base')}}
+ if($('oPon'))$('oPon').onclick=function(){if(!canEdit())return viewMsg();ap('patch')};if($('oPoff'))$('oPoff').onclick=function(){if(!canEdit())return viewMsg();if(!o.en.some(function(p){return p.base})){alert('XDF ไม่มีข้อมูลค่าเดิมของแพตช์นี้');return}ap('base')}}
 // ---- parameter list
 var pf={k:'all',cat:'',q:''};
 var KN={all:'ทั้งหมด',table:'ตาราง',const:'ค่าเดียว',flag:'FLAG',patch:'แพตช์'},KI={table:'▦',const:'#',flag:'⚑',patch:'⚙'};
@@ -308,3 +325,5 @@ addEventListener('resize',function(){if($('m3').classList.contains('on'))draw3()
  function up(e){delete pts[e.pointerId];d0=0}c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up)})();
 
 $('tFb').onclick=function(){var e=$('tEd');e.classList.toggle('fb');this.className=e.classList.contains('fb')?'on':'g'};
+
+$('tView').onclick=toggleView;$('tLock').onclick=toggleLock;applyMode();

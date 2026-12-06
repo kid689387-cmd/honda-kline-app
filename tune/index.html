@@ -155,6 +155,11 @@ table.map td.live{box-shadow:0 0 0 3px #fff inset}
 
 
 #tFb{display:none}
+#tModeBadge{display:none;align-items:center;gap:8px;background:#1a2740;border:1px solid var(--neon);color:var(--neon2);padding:6px 10px;border-radius:6px;margin:2px 0 6px;font-weight:700;font-size:13px}
+#tModeBadge.lock{background:#2a1520;border-color:var(--red);color:#ffb3bb}
+#tView.on{background:#0d3a5c;color:var(--neon2)}
+#tLock.on{background:#3a0d16;color:#ffb3bb}
+body.ro .tbar [data-op],body.ro #tOrig,body.ro #tPaste{opacity:.4;pointer-events:none}
 /* ---- แนวนอนจอเตี้ย (มือถือตะแคง) ---- */
 @media (orientation:landscape) and (max-height:520px){
  body{padding-bottom:0!important}
@@ -216,7 +221,7 @@ body{padding-bottom:16px}
  </div>
  <div id="tEd" style="display:none">
   <div class="tbar fbar">
-   <button class="g" id="eBin">เปิด BIN</button><button class="g" id="eXdf">เปิด XDF</button><button class="g" id="eSd">คลังไฟล์</button><button class="g" id="eSave">💾 Save</button>
+   <button class="g" id="eBin">เปิด BIN</button><button class="g" id="eXdf">เปิด XDF</button><button class="g" id="eSd">คลังไฟล์</button><button class="g" id="eSave">💾 Save</button><button class="g" id="tView" title="ดูอย่างเดียว">👁 ดู</button><button class="g" id="tLock" title="ล็อกด้วย PIN">🔒 ล็อก</button>
    <span id="eCats"></span><button id="eMenu">☰ เมนู</button>
    <button id="eAdd" hidden></button><button id="eExp" hidden></button><input type="file" id="tCmpF" hidden>
    <span class="fn" id="eFiles"></span>
@@ -241,7 +246,7 @@ body{padding-bottom:16px}
     <button class="g" id="tUndo" disabled>↶</button><button class="g" id="tOrig">ค่าเดิม</button>
     <button class="on" id="tFit">ทั้งตาราง</button><button class="g" id="t3dB" style="color:var(--pink)">3D</button><button class="g" id="tLive">● เรียลไทม์</button><button class="g" id="tDemo">▶ สาธิต</button>
    </div>
-   <div class="tinfo"><span id="tMeta"></span><span><span class="s" id="tSel"></span> <span id="tLiveI"></span></span></div>
+   <div id="tModeBadge" style="display:none"></div><div class="tinfo"><span id="tMeta"></span><span><span class="s" id="tSel"></span> <span id="tLiveI"></span></span></div>
    <div id="tRt" class="trt" style="display:none"></div>
    <div class="mapwrap" id="tWrap"><table class="map" id="tMap"></table></div>
    <div class="tinfo"><span>แตะ = เลือก/ยกเลิก · กดค้างแล้วลาก = เลือกหลายช่อง · แตะหัวแถว/คอลัมน์ = ทั้งแถว/คอลัมน์ · ● = แก้จากค่าเดิม</span>
