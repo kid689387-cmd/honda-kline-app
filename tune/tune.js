@@ -275,3 +275,5 @@ function draw3(){var o=T.cur,c=$('c3'),dp=devicePixelRatio,w=c.clientWidth*dp,h=
  q.sort(function(a,b){return a.z-b.z});x.lineWidth=dp*0.6;x.strokeStyle='rgba(0,0,0,.5)';
  q.forEach(function(t){x.beginPath();x.moveTo(t.p[0][0],t.p[0][1]);for(var i=1;i<4;i++)x.lineTo(t.p[i][0],t.p[i][1]);x.closePath();x.fillStyle=heat((t.v-lo)/sp);x.fill();x.stroke()});
  if(R<2||C<2){x.fillStyle='#889eb6';x.font=14*dp+'px sans-serif';x.fillText('ตาราง 1 มิติ ใช้มุมมองตารางแทน',10,30*dp)}}
+
+$('tFb').onclick=function(){var e=$('tEd');e.classList.toggle('fb');this.className=e.classList.contains('fb')?'on':'g'};

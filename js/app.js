@@ -38,6 +38,7 @@ function go(p) {
   $('more').classList.remove('on');
   if (p === 'rom') { go('flash'); setTimeout(() => $('romCard').scrollIntoView({ behavior: 'smooth' }), 50); return; }
   page = p;
+  document.body.classList.toggle('pg-tune', p === 'tune');
   document.querySelectorAll('.page').forEach((s) => s.classList.toggle('on', s.id === 'p-' + p));
   const mainTabs = ['home', 'files', 'flash', 'analyze'];
   const navP = p === 'dash' ? 'analyze' : p;

@@ -153,6 +153,40 @@ table.map td.live{box-shadow:0 0 0 3px #fff inset}
 .trt .pt{margin-left:auto;font-size:12px;color:var(--warn);text-align:right}
 .trt.demo{border-color:var(--warn)}
 
+
+#tFb{display:none}
+/* ---- แนวนอนจอเตี้ย (มือถือตะแคง) ---- */
+@media (orientation:landscape) and (max-height:520px){
+ body{padding-bottom:0!important}
+ main,#main{padding-bottom:0!important}
+ #main{padding:4px 6px}
+ .tsplit{display:grid;grid-template-columns:minmax(150px,19%) minmax(0,1fr);gap:6px;align-items:start}
+ .tsplit>*{min-width:0}
+ .tinfo{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+ #tSide{display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:calc(100vh - 12px);max-height:none}
+ #tSide select,#tSide input{padding:4px 6px;font-size:12px}
+ #sL{overflow:auto;flex:1;border:1px solid var(--ln);background:#070c16}
+ #sL .it{padding:5px 6px}#sL .it .t{font-size:12px}#sL .it small{font-size:10px}
+ .tbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:3px;gap:4px}
+ .tbar::-webkit-scrollbar{display:none}
+ .tbar button,.tbar input{flex:none;white-space:nowrap;padding:4px 8px;font-size:12px;margin:0}
+ .tbar input[type=number]{width:52px;padding:3px}
+ #tTitle{flex:1 0 140px;font-size:13px}
+ .fbar{display:none}
+ #tFb{display:inline-block}
+ #tEd.fb .fbar{display:flex}
+ .tinfo{margin:0 0 2px;font-size:11px}
+ #tTblTools>.tinfo:last-child>span:first-child{display:none}
+ .trt{padding:3px 8px;gap:2px 10px;margin-bottom:3px}
+ .trt .rv{min-width:44px}.trt .rv b{font-size:14px}.trt .rv.rpm b{font-size:16px}.trt .rv small{font-size:9px}
+ .trt .pt{font-size:11px}
+ .tinfo select{padding:0 4px;font-size:11px;height:20px}
+ #tMsg:empty{display:none}
+ .mapwrap{max-height:calc(100vh - 104px)}
+ #tRt[style*="flex"]~.mapwrap{max-height:calc(100vh - 142px)}
+ table.map.fit td,table.map.fit th{font-size:10px;padding:2px 0;line-height:1.3}
+ table.map.fit thead th:first-child,table.map.fit tbody th{width:36px}
+}
 /* embedded in the K-Line app (iframe): no gauge header / nav */
 body{padding-bottom:16px}
 @media (orientation:landscape) and (min-width:700px){body{padding-bottom:16px}}
@@ -187,7 +221,7 @@ body{padding-bottom:16px}
   <aside id="tSide"><select id="sCat"><option value="">ทุกหมวด</option></select><input type="search" id="sQ" placeholder="ค้นหารายการ..."><div id="sL"></div></aside>
   <div id="tMainP">
   <div class="tbar">
-   <button class="g" id="tClose">‹</button>
+   <button class="g" id="tClose">‹</button><button class="g" id="tFb" title="เมนูไฟล์">☰</button>
    <button class="g" id="tTitle">เลือกพารามิเตอร์</button>
    <button class="g" id="tPrev">‹</button><button class="g" id="tNext">›</button>
    <button class="g" id="tCust" style="display:none;color:var(--ok)">✎</button><button id="tSaveB">💾 เซฟ</button>
