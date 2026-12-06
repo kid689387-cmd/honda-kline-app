@@ -107,7 +107,7 @@ function changed(){if(!T.bin)return false;for(var i=0;i<T.bin.length;i++)if(T.bi
 // ---- open an object
 function guessKey(a,title){var s=((a&&a.units)||'')+' '+(title||'');return /rpm|rev|engine ?speed|รอบ/i.test(s)?'rpm':/tps|throttle|ลิ้น|th[\s_]?ang/i.test(s)?'tps':/map|press|kpa|boost/i.test(s)?'map':/ect|coolant|water|temp/i.test(s)?'ect':''}
 var LIVEK=[['','—'],['rpm','รอบ'],['tps','TPS'],['map','MAP'],['ect','อุณหภูมิ']];
-function openObj(i){if(i<0||i>=T.xdf.objs.length)return;T.idx=i;var o=T.cur=T.xdf.objs[i];T.sel.clear();
+function openObj(i){if(i<0||i>=T.xdf.objs.length)return;T.idx=i;var o=T.cur=T.xdf.objs[i];T.sel.clear();tTrail=[];liveRC=null;
  $('tTitle').textContent=o.title+'  '+(i+1)+'/'+T.xdf.objs.length;
  if(o.k=='table'){$('tTblTools').style.display='';$('tOne').style.display='none';
   o.x=axisVals(o,'x');o.y=axisVals(o,'y');
@@ -187,8 +187,16 @@ $('tLive').onclick=function(){T.live=!T.live;this.className=T.live?'on':'g';
  else{if(parent&&parent.KAPP&&parent.KAPP.liveFeed)parent.KAPP.liveFeed(false)}
  liveCell()};$('tLive').className='g';T.live=false;
 // ---- live cell (nearest axis point to the engine's current values)
-var tLast=null;
-function tuneLive(j){tLast=j;if(tab=='tune'&&T.cur&&T.cur.k=='table')liveCell()}
+var tLast=null,liveRC=null,tTrail=[];
+function liveRCof(o,j){if(!o||o.k!='table'||!j||!j.valid)return null;
+ var c=T.lx&&j.d[T.lx]!=null?near(o.x,j.d[T.lx]):(o.cols==1?0:-1),r=T.ly&&j.d[T.ly]!=null?near(o.y,j.d[T.ly]):(o.rows==1?0:-1);
+ return (r<0||c<0)?null:[r,c]}
+function tuneLive(j){tLast=j;
+ var rc=liveRCof(T.cur,j);
+ if(rc){if(!liveRC||liveRC[0]!=rc[0]||liveRC[1]!=rc[1]){tTrail.push(rc);if(tTrail.length>10)tTrail.shift()}liveRC=rc}
+ else{liveRC=null}
+ if(tab=='tune'&&T.cur&&T.cur.k=='table')liveCell();
+ if($('m3').classList.contains('on'))draw3()}
 var RTK=[['rpm','รอบ','rpm',0],['tps','TPS','%',1],['map','MAP','kPa',0],['afr','AFR','',2],['ect','น้ำ','°C',0],['iat','อากาศ','°C',0],['inj','หัวฉีด','ms',2],['ign','ไฟ','°',1]];
 function rtPanel(j){var el=$('tRt');if(!el)return;
  if(!j||!j.valid){el.style.display='none';return}
@@ -282,6 +290,15 @@ function draw3(){var o=T.cur,c=$('c3'),dp=devicePixelRatio;
   q.push({p:p,z:(p[0][2]+p[1][2]+p[2][2]+p[3][2])/4,v:(vals[r*C+cc]+vals[r*C+cc+1]+vals[(r+1)*C+cc]+vals[(r+1)*C+cc+1])/4})}
  q.sort(function(a,b){return a.z-b.z});x.lineWidth=dp*0.6;x.strokeStyle='rgba(0,0,0,.5)';
  q.forEach(function(t){x.beginPath();x.moveTo(t.p[0][0],t.p[0][1]);for(var i=1;i<4;i++)x.lineTo(t.p[i][0],t.p[i][1]);x.closePath();x.fillStyle=heat((t.v-lo)/sp);x.fill();x.stroke()});
+ // ลูกบอลจุดวิ่ง + หางจางๆ (เรียลไทม์/สาธิต)
+ if(T.live&&liveRC&&liveRC[0]<R&&liveRC[1]<C){
+  function ptAt(r,cc){var p=at(r,cc);return [p[0],p[1]-((vals[r*C+cc]-lo)/sp-0.5)*0+0]}
+  for(var ti=0;ti<tTrail.length;ti++){var rc=tTrail[ti];if(rc[0]>=R||rc[1]>=C)continue;var pp=at(rc[0],rc[1]);var fade=(ti+1)/tTrail.length;x.beginPath();x.arc(pp[0],pp[1],dp*(3+3*fade),0,7);x.fillStyle='rgba(255,255,255,'+(0.10+0.28*fade)+')';x.fill()}
+  var b=at(liveRC[0],liveRC[1]);var rad=dp*11;
+  var g=x.createRadialGradient(b[0],b[1],0,b[0],b[1],rad*2.2);g.addColorStop(0,'rgba(120,220,255,0.95)');g.addColorStop(0.5,'rgba(60,170,255,0.55)');g.addColorStop(1,'rgba(60,170,255,0)');
+  x.beginPath();x.arc(b[0],b[1],rad*2.2,0,7);x.fillStyle=g;x.fill();
+  x.beginPath();x.arc(b[0],b[1],rad,0,7);x.fillStyle='#eaf7ff';x.fill();x.lineWidth=dp*2;x.strokeStyle='#39a0ff';x.stroke();
+  var cv=vals[liveRC[0]*C+liveRC[1]];x.fillStyle='#eaf7ff';x.font='bold '+13*dp+'px sans-serif';x.textAlign='center';x.fillText(fmt(cv/1,o.ax.z.dec),b[0],b[1]-rad*2.6);x.textAlign='left'}
  x.fillStyle='#6f86a3';x.font=11*dp+'px sans-serif';x.fillText('แกนนอน: '+(o.ax.x.units||'X')+'  ·  แกนลึก: '+(o.ax.y.units||'Y')+'  ·  ช่วง '+fmt(lo,o.ax.z.dec)+'–'+fmt(hi,o.ax.z.dec)+(o.ax.z.units?' '+o.ax.z.units:''),8*dp,h-6*dp);
  if(R<2||C<2){x.fillStyle='#889eb6';x.font=14*dp+'px sans-serif';x.fillText('ตาราง 1 มิติ ใช้มุมมองตารางแทน',10,30*dp)}}
 addEventListener('resize',function(){if($('m3').classList.contains('on'))draw3()});
